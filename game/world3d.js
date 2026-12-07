@@ -46,7 +46,9 @@ export class World3D {
     this.monumentMarkers = new Map();
     this.rigs = {};
 
-    this.initRenderer();
+    this.renderer = null;
+    this.scene = null;
+    this.camera = null;
     this.bindEvents();
   }
 
@@ -307,6 +309,9 @@ export class World3D {
   /** Project 3D world character head cleanly into 2D screen coords (directly above speaker's head, clear of Apo & Nietzsche!). */
   getSpeakerScreenAnchor(role) {
     const pos = role === 'rabbit' ? this.apoPos.clone() : this.gyeonPos.clone();
+    if (!this.camera) {
+      return { x: window.innerWidth * 0.5, y: window.innerHeight * 0.35 };
+    }
     pos.y += role === 'rabbit' ? 1.55 : 2.10;
     pos.project(this.camera);
     const sx = (pos.x * 0.5 + 0.5) * window.innerWidth;
@@ -319,6 +324,7 @@ export class World3D {
 
   async activate(exploredMonuments = []) {
     this.active = true;
+    if (!this.renderer) this.initRenderer();
     await this.ensureLoaded();
     this.updateExplored(exploredMonuments);
     this.resize();

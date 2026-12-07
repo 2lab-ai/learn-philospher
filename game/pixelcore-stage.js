@@ -24,16 +24,20 @@ import {
 } from './assets/fonts/galmuri-bitmaps.js';
 
 const ROOM_NPCS = {
-  'miletus-harbor': [{ id: 'thales', x: 0.78, y: 0.73, facing: -1 }],
+  'miletus-harbor': [{ id: 'thales', x: 0.60, y: 0.73, facing: -1 }],
   'ephesus-elea': [
-    { id: 'heraclitus', x: 0.37, y: 0.72, facing: -1 },
-    { id: 'parmenides', x: 0.74, y: 0.71, facing: -1 },
+    { id: 'heraclitus', x: 0.14, y: 0.73, facing: 1 },
+    { id: 'parmenides', x: 0.81, y: 0.72, facing: -1 },
   ],
-  'athens-agora': [{ id: 'socrates', x: 0.64, y: 0.73, facing: -1 }],
-  'plato-cave': [{ id: 'plato', x: 0.74, y: 0.74, facing: -1 }],
-  'aristotle-lyceum': [{ id: 'aristotle', x: 0.66, y: 0.74, facing: -1 }],
-  'ockham-descartes-study': [{ id: 'descartes', x: 0.68, y: 0.73, facing: -1 }],
-  'kant-clocktower': [{ id: 'kant', x: 0.42, y: 0.77, facing: -1 }],
+  'athens-agora': [{ id: 'socrates', x: 0.38, y: 0.73, facing: 1 }],
+  'plato-cave': [{ id: 'plato', x: 0.68, y: 0.74, facing: -1 }],
+  'aristotle-lyceum': [{ id: 'aristotle', x: 0.78, y: 0.74, facing: -1 }],
+  'ockham-descartes-study': [{ id: 'descartes', x: 0.72, y: 0.73, facing: -1 }],
+  'kant-clocktower': [{ id: 'kant', x: 0.52, y: 0.76, facing: -1 }],
+};
+
+const ROOM_SPAWN_X = {
+  'ephesus-elea': 0.36,
 };
 
 export class PixelcoreStage2D {
@@ -70,9 +74,13 @@ export class PixelcoreStage2D {
     const key = `${roomId}:${safeEra}`;
     if (this.currentKey === key && this.renderer) return;
 
+    const roomChanged = this.currentRoom !== roomId;
     this.currentKey = key;
     this.currentRoom = roomId;
     this.currentEra = safeEra;
+    if (roomChanged && ROOM_SPAWN_X[roomId] !== undefined) {
+      this.teleport(ROOM_SPAWN_X[roomId], 0.75);
+    }
 
     let built = this.sceneCache.get(key);
     if (!built) {
@@ -93,6 +101,8 @@ export class PixelcoreStage2D {
         height: built.H,
         depth: built.stack.depth,
         autoResize: false,
+        skyMap: built.spec.lit,
+        quality: built.spec.lit ? 'med' : 'low',
         nopasses: built.spec.lit ? false : ['sun', 'gi', 'shafts', 'bloom'],
       });
     }
@@ -128,7 +138,8 @@ export class PixelcoreStage2D {
     this.currentRoom = roomId;
     this.currentEra = ERA_SPEC[eraId] ? eraId : '16bit-scumm';
     if (roomChanged) {
-      this.teleport(Math.max(0.10, Math.min(0.86, duoX || 0.28)), Math.max(0.64, Math.min(0.80, duoY || 0.75)));
+      const startX = ROOM_SPAWN_X[roomId] ?? duoX ?? 0.28;
+      this.teleport(Math.max(0.10, Math.min(0.86, startX)), Math.max(0.64, Math.min(0.80, duoY || 0.75)));
     }
   }
 
@@ -344,6 +355,15 @@ export class PixelcoreStage2D {
         this.drawKaraokeBitmapBox(ui, dlg, bx + 50, by + 16, bw - 56, 26, {
           dimCol: D1, litCol: D0, accentCol: D0, bgCol: D3,
         });
+      } else if (hs.logText) {
+        // Native 4-shade DMG inspection caption strip so desktop players always see clue discoveries!
+        const bx = 6, by = H - 32, bw = W - 12, bh = 28;
+        ui.rect(bx, by, bw, bh, D0);
+        ui.rect(bx + 2, by + 2, bw - 4, bh - 4, D3);
+        const lines = wrapBitmapText(hs.logText, bw - 14, 'g9', 1).slice(0, 2);
+        lines.forEach((ln, idx) => {
+          drawBitmapTextUi(ui, ln, bx + 6, by + 4 + idx * 11, { kind: 'g9', color: D0 });
+        });
       }
       return;
     }
@@ -369,6 +389,15 @@ export class PixelcoreStage2D {
         drawBitmapTextUi(ui, dlg.speakerName, bx + 50, by + 6, { kind: 'g9', color: GLD });
         this.drawKaraokeBitmapBox(ui, dlg, bx + 50, by + 18, bw - 56, 30, {
           dimCol: CYN, litCol: WHT, accentCol: GLD, bgCol: BLU,
+        });
+      } else if (hs.logText) {
+        // Native 16-color EGA double-bordered inspection caption strip (clears bottom-right BAG button!)
+        const bx = 6, by = H - 32, bw = W - 46, bh = 28;
+        ui.rect(bx, by, bw, bh, GLD);
+        ui.rect(bx + 2, by + 2, bw - 4, bh - 4, BLU);
+        const lines = wrapBitmapText(hs.logText, bw - 14, 'g9', 1).slice(0, 2);
+        lines.forEach((ln, idx) => {
+          drawBitmapTextUi(ui, ln, bx + 6, by + 4 + idx * 11, { kind: 'g9', color: WHT });
         });
       }
       return;

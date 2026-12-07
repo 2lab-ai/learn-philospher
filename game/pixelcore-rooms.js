@@ -308,13 +308,13 @@ export function buildRoomScene(roomId, eraId) {
           paintBox(surf, dx + Math.round(dw * 0.22), dy + Math.round(dh * 0.42), 5, 2, [R.hi, R.hi], 0, Z.PROP - 0.012, { unlit });
           paintBox(surf, dx + Math.round(dw * 0.72), dy + Math.round(dh * 0.42), 5, 2, [R.hi, R.hi], 0, Z.PROP - 0.012, { unlit });
 
-          // Banker's Desk Lamp (left edge of desk)
-          const lx = dx + Math.round(dw * 0.16), ly = dy - fy(0.11);
+          // Banker's Desk Lamp (right edge of desk so Logos Pill centers squarely on hitbox x=0.56!)
+          const lx = dx + Math.round(dw * 0.80), ly = dy - fy(0.11);
           paintBox(surf, lx + 2, ly + 5, 2, fy(0.08), R.gold, 2, Z.PROP - 0.015, { unlit });
           paintBox(surf, lx - 4, ly, 14, 6, R.glow, R.glow.length - 1, Z.PROP - 0.02, { unlit, emis: unlit ? 0 : 120, border: R.ink });
 
-          // GLOWING LOGOS PILL BOTTLE (unmistakable apothecary flask silhouette + cork + 2 glowing capsules beside it!)
-          const px = dx + Math.round(dw * 0.68), py = dy - fy(0.13);
+          // GLOWING LOGOS PILL BOTTLE (right inside take-logos-pill hitbox x=0.56±0.07, clear of Gyeon-yu!)
+          const px = fx(0.61), py = dy - fy(0.13);
           // Glass flask body (wide lower vessel + tapered shoulders + narrow neck + cork!)
           paintBox(surf, px - 6, py + 7, 13, 10, R.glow, R.glow.length - 1, Z.PROP - 0.03, {
             unlit, emis: unlit ? 0 : 140, border: eraId === '2bit-mono' ? R.cyn : R.ink,
@@ -420,8 +420,8 @@ export function buildRoomScene(roomId, eraId) {
           // Stepped temple stylobate base
           paintBox(bg1, tx - 3, pierY - fy(0.035), tw + 6, fy(0.035), R.marble, 2, zBg1 - 0.035, { unlit, border: R.ink });
 
-          // Clue 1: Ornate Bronze Tripod Steam Cauldron (x=0.44)
-          const cx0 = fx(0.44), cy0 = fy(0.68);
+          // Clue 1: Ornate Bronze Tripod Steam Cauldron (aligned to inspect-steam hitbox x=0.36±0.07!)
+          const cx0 = fx(0.39), cy0 = fy(0.66);
           // Tripod legs
           paintLine(surf, cx0 - 8, cy0 + 4, cx0 - 4, cy0 - 6, R.ink, Z.PROP - 0.005);
           paintLine(surf, cx0 + 8, cy0 + 4, cx0 + 4, cy0 - 6, R.ink, Z.PROP - 0.005);
@@ -431,8 +431,8 @@ export function buildRoomScene(roomId, eraId) {
           paintSurface(surf, shapeEllipse(cx0, cy0 - 7, 8, 5), formFlat(), { ramp: R.wood, body: 1, light: unlit ? { unlit: true } : undefined }, { z: Z.PROP - 0.010 });
           paintBox(surf, cx0 - 9, cy0 - 12, 18, 3, R.marble, R.marble.length - 1, Z.PROP - 0.012, { unlit, border: R.ink });
 
-          // Clue 2: 3-Spike Multifaceted Ice Crystal Cluster on Stepped Pedestal (x=0.59 — unmistakable crystal!)
-          const ix0 = fx(0.59), iy0 = fy(0.69);
+          // Clue 2: 3-Spike Multifaceted Ice Crystal Cluster on Stepped Pedestal (aligned to inspect-ice hitbox x=0.24±0.07!)
+          const ix0 = fx(0.27), iy0 = fy(0.69);
           paintBox(surf, ix0 - 11, iy0 - 3, 22, 6, R.wall, 0, Z.PROP - 0.006, { unlit, border: R.ink });
           // Left angled crystal shard
           paintSurface(surf, shapePoly([ix0 - 10, iy0 - 12, ix0 - 5, iy0 - 15, ix0 - 2, iy0 - 3, ix0 - 8, iy0 - 3]), formFlat(), { ramp: R.marble, body: 2, light: unlit ? { unlit: true } : undefined }, { z: Z.PROP - 0.009 });
@@ -527,8 +527,8 @@ export function buildRoomScene(roomId, eraId) {
           // Carved marble parapet coping lip along canal edge so water & dry stone terrace separate cleanly!
           paintBox(surf, 0, floorY - 3, VW, 4, R.marble, R.marble.length - 1, Z.WALL - 0.008, { unlit, border: R.ink });
 
-          // Ornate Bronze Fire Brazier Tripod (Heraclitus — cleanly spaced right of Gyeon-yu at x=0.31!)
-          const bx = fx(0.31), by = fy(0.61);
+          // Ornate Bronze Fire Brazier Tripod (aligned with Heraclitus hitbox x=0.18..0.24!)
+          const bx = fx(0.24), by = fy(0.61);
           paintLine(surf, bx - 7, by + 11, bx - 3, by, R.ink, Z.PROP - 0.004);
           paintLine(surf, bx + 7, by + 11, bx + 3, by, R.ink, Z.PROP - 0.004);
           paintLine(surf, bx, by + 11, bx, by, R.ink, Z.PROP - 0.004);
@@ -601,7 +601,14 @@ export function buildRoomScene(roomId, eraId) {
             form: unlit ? formFlat() : formPlane({ pitch: 64, horizon: fy(0.34) }),
             pattern: patternOf('tiles', { cell: [Math.max(14, fx(0.055)), Math.max(9, fy(0.05))], seed: 41 }),
           });
-          const mx = fx(0.38), my = fy(0.50);
+          // Delphi Oracle Marble Stele (aligned to inspect-delphi-pillar hitbox x=0.16!)
+          const dlx = fx(0.16), dly = fy(0.45);
+          paintBox(surf, dlx - fx(0.032), dly, fx(0.064), fy(0.19), R.marble, 2, Z.PROP, { unlit, border: R.ink });
+          paintBox(surf, dlx - fx(0.038), dly - 3, fx(0.076), 4, R.gold, 2, Z.PROP - 0.006, { unlit, border: R.ink });
+          paintBox(surf, dlx - fx(0.020), dly + fy(0.04), fx(0.040), 2, R.ink ? [R.ink, R.ink] : R.marble, 0, Z.PROP - 0.01, { unlit });
+          paintBox(surf, dlx - fx(0.016), dly + fy(0.08), fx(0.032), 2, R.ink ? [R.ink, R.ink] : R.marble, 0, Z.PROP - 0.01, { unlit });
+          // Sophist Gorgias Gilded Podium & Rhetoric Vessel (aligned to sophist hitbox x=0.63!)
+          const mx = fx(0.63), my = fy(0.50);
           paintBox(surf, mx - fx(0.028), my + fy(0.08), fx(0.056), fy(0.11), R.marble, 2, Z.PROP, { unlit, border: R.ink });
           paintSurface(surf, shapeEllipse(mx, my + fy(0.02), fx(0.032), fy(0.065)), unlit ? formFlat() : formRound({ of: 'dome', box: [mx - fx(0.032), my - fy(0.045), fx(0.064), fy(0.13)] }), { ramp: R.gold, body: R.gold.length - 1, light: unlit ? { unlit: true } : { gloss: 0.9 } }, { z: Z.PROP - 0.01 });
           if (!unlit) {
@@ -654,8 +661,8 @@ export function buildRoomScene(roomId, eraId) {
             light: unlit ? { unlit: true } : undefined,
           }, { z: Z.SURFACE });
           paintBox(surf, 0, floorY, VW, 3, R.floor, 3, Z.SURFACE - 0.004, { unlit });
-          // Rocky fire pit ring with crossed logs!
-          const fx0 = fx(0.50), fy0 = fy(0.67);
+          // Rocky fire pit ring with crossed logs (aligned to inspect-cave-fire hitbox x=0.54!)
+          const fx0 = fx(0.54), fy0 = fy(0.67);
           paintSurface(surf, shapeEllipse(fx0, fy0 + 2, fx(0.06), fy(0.03)), formFlat(), { ramp: R.wall, body: 2, light: unlit ? { unlit: true } : undefined }, { z: Z.PROP });
           paintBox(surf, fx0 - fx(0.035), fy0 - 3, fx(0.07), 5, R.wood, 2, Z.PROP - 0.008, { unlit, border: R.ink });
 
@@ -720,7 +727,13 @@ export function buildRoomScene(roomId, eraId) {
             form: unlit ? formFlat() : formPlane({ pitch: 64, horizon: fy(0.34) }),
             pattern: patternOf('tiles', { cell: [Math.max(14, fx(0.05)), Math.max(9, fy(0.05))], seed: 65 }),
           });
-          const sx = fx(0.34), sy = fy(0.42);
+          // Classical Marble Statue on Pedestal (aligned to identify-final-cause statue hitbox x=0.20!)
+          const stx = fx(0.20), sty = fy(0.42);
+          paintBox(surf, stx - fx(0.035), sty + fy(0.12), fx(0.070), fy(0.12), R.marble, 2, Z.PROP, { unlit, border: R.ink });
+          paintBox(surf, stx - fx(0.022), sty + fy(0.02), fx(0.044), fy(0.11), R.marble, R.marble.length - 1, Z.PROP - 0.008, { unlit, border: R.ink });
+          paintSurface(surf, shapeEllipse(stx, sty, fx(0.018), fy(0.035)), formFlat(), { ramp: R.marble, body: R.marble.length - 1, light: unlit ? { unlit: true } : undefined }, { z: Z.PROP - 0.012 });
+          // Golden Mean Brass Scales (aligned to balance-golden-mean hitbox x=0.54!)
+          const sx = fx(0.54), sy = fy(0.42);
           paintBox(surf, sx - 2, sy, 4, fy(0.24), R.gold, 2, Z.PROP, { unlit, border: R.ink });
           paintBox(surf, sx - fx(0.05), sy + fy(0.22), fx(0.10), fy(0.03), R.gold, 3, Z.PROP, { unlit, border: R.ink });
           const gx = fx(0.80), gy = fy(0.22), gw = fx(0.15), gh = fy(0.44);
@@ -746,28 +759,31 @@ export function buildRoomScene(roomId, eraId) {
             unlit,
             pattern: patternOf('boards', { cell: [Math.max(14, fx(0.045)), Math.max(22, fy(0.14))], seed: 71 }),
           });
-          paintBox(bg1, fx(0.04), fy(0.10), fx(0.24), floorY - fy(0.10), R.wood, 1, zBg1 - 0.01, { unlit, border: R.ink });
+          // Stone Fireplace Hearth & Melting Wax on Left (aligned to toggle-doubt-lens hearth hitbox x=0.20!)
+          const hx = fx(0.10), hy = fy(0.30), hw = fx(0.20), hh = floorY - hy;
+          paintBox(bg1, hx, hy, hw, hh, R.marble, 1, zBg1 - 0.02, { unlit, border: R.ink });
+          paintBox(bg1, hx + fx(0.04), hy + fy(0.14), hw - fx(0.08), hh - fy(0.14), [R.ink, R.ink], 0, zBg1 - 0.025, { unlit });
+          // Tall Bookshelf on Right (behind Descartes at x=0.72..0.96)
+          paintBox(bg1, fx(0.76), fy(0.10), fx(0.20), floorY - fy(0.10), R.wood, 1, zBg1 - 0.01, { unlit, border: R.ink });
           for (let sh = 0; sh < 4; sh++) {
             const sy = fy(0.16 + sh * 0.12);
-            paintBox(bg1, fx(0.055), sy, fx(0.21), 3, R.wood, 2, zBg1 - 0.02, { unlit });
-            for (let b = 0; b < 7; b++) {
+            paintBox(bg1, fx(0.775), sy, fx(0.17), 3, R.wood, 2, zBg1 - 0.02, { unlit });
+            for (let b = 0; b < 6; b++) {
               const bRamp = b % 3 === 0 ? R.accent : b % 3 === 1 ? R.gold : R.water;
-              paintBox(bg1, fx(0.06 + b * 0.028), sy - fy(0.075), fx(0.022), fy(0.075), bRamp, 2, zBg1 - 0.02, { unlit });
+              paintBox(bg1, fx(0.78 + b * 0.026), sy - fy(0.075), fx(0.020), fy(0.075), bRamp, 2, zBg1 - 0.02, { unlit });
             }
           }
           const wx = fx(0.34), wy = fy(0.12), ww = fx(0.18), wh = fy(0.36);
           paintBox(bg1, wx, wy, ww, wh, R.sky, 2, zBg1 - 0.015, { unlit, border: R.wood[1] });
           paintBox(bg1, wx + Math.floor(ww / 2) - 1, wy, 3, wh, R.wood, 1, zBg1 - 0.025, { unlit });
           paintBox(bg1, wx, wy + Math.floor(wh / 2) - 1, ww, 3, R.wood, 1, zBg1 - 0.025, { unlit });
-          const hx = fx(0.74), hy = fy(0.30), hw = fx(0.20), hh = floorY - hy;
-          paintBox(bg1, hx, hy, hw, hh, R.marble, 1, zBg1 - 0.02, { unlit, border: R.ink });
-          paintBox(bg1, hx + fx(0.04), hy + fy(0.14), hw - fx(0.08), hh - fy(0.14), [R.ink, R.ink], 0, zBg1 - 0.025, { unlit });
           paintBox(surf, 0, floorY, VW, VH - floorY, R.floor, 2, Z.WALL, {
             unlit,
             form: unlit ? formFlat() : formPlane({ pitch: 66, horizon: fy(0.36) }),
             pattern: patternOf('boards', { cell: [Math.max(16, fx(0.05)), Math.max(8, fy(0.04))], seed: 74 }),
           });
-          const dx = fx(0.36), dy = fy(0.58), dw = fx(0.28), dh = fy(0.14);
+          // Study Desk & Ockham's Razor (aligned to apply-ockham-razor hitbox x=0.56!)
+          const dx = fx(0.42), dy = fy(0.58), dw = fx(0.26), dh = fy(0.14);
           paintBox(surf, dx, dy, dw, dh, R.wood, 2, Z.PROP, { unlit, border: R.ink, occ: unlit ? 0 : OCC_CAST });
           const cx = dx + Math.round(dw * 0.30), cy = dy - fy(0.06);
           paintBox(surf, cx - 2, cy, 5, fy(0.06), R.marble, R.marble.length - 1, Z.PROP - 0.01, { unlit });

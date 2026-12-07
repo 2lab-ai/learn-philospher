@@ -1206,9 +1206,11 @@ export function createRenderer(canvas, opts = {}) {
     gbuffer = createGBufferPass(gl, caps, bufSize);
     extract = createExtractPass(gl, caps, bufSize);
     extractWide = null;                  // guard-band scene: created by the first frame that needs it
-    // the scene's sky map: its GPU objects went with a lost context — a new one, built again by skyStep()
+    // the scene's sky map: only allocate when GI + skyMap are enabled (avoids unused shader compile in unlit retro eras)
     skyMap = null;
-    try { skyMap = createSkyMap(gl, caps, bufSize, { pad: PAD }); } catch (e) { console.warn('[renderer] sky map unavailable — the GI pass traces the sky per frame.', e); }
+    if (skyOn && passEnabled('gi')) {
+      try { skyMap = createSkyMap(gl, caps, bufSize, { pad: PAD }); } catch (e) { console.warn('[renderer] sky map unavailable — the GI pass traces the sky per frame.', e); }
+    }
     skyEpochSeen = -1; skyN = 0; skyCur = 0; skyFirst = false; skyPart = false; skyDirty[4] = 0; ctx.skyMap = null;
     composite = createCompositePass(gl, caps, bufSize);
     grade = createGradePass(gl, caps, bufSize);
