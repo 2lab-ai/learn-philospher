@@ -33,13 +33,13 @@
 
     <div id="corner-controls" class="corner-controls hidden">
       <div id="lucidity-pips" class="lucidity-pips" title="이성"></div>
-      <button id="btn-sound" class="icon-pill" type="button" title="사운드 켜기/끄기" aria-label="사운드">🔊</button>
-      <button id="btn-menu" class="icon-pill" type="button" title="메뉴 (ESC)" aria-label="메뉴">☰</button>
+      <button id="btn-sound" class="icon-pill" type="button" title="사운드 켜기/끄기" aria-label="사운드">SFX</button>
+      <button id="btn-menu" class="icon-pill" type="button" title="메뉴 (ESC)" aria-label="메뉴">MENU</button>
     </div>
 
     <!-- Concept Satchel Button (ONLY shown after Concept Bag is unlocked in-game!) -->
     <button id="btn-satchel" class="satchel-fab hidden" type="button" title="사유 주머니">
-      <span class="satchel-icon">🎒</span>
+      <span class="satchel-icon">BAG</span>
       <span id="satchel-count" class="satchel-count">0</span>
     </button>
 
@@ -54,13 +54,24 @@
 
     <!-- Custom Sam & Max Floating Cursor Tooltip -->
     <div id="cursor-tag" class="cursor-tag hidden" aria-hidden="true">
-      <span id="cursor-verb" class="cursor-verb">👣</span>
+      <span id="cursor-verb" class="cursor-verb">&gt;</span>
       <span id="cursor-label" class="cursor-label"></span>
     </div>
 
-    <!-- 6. TOP 70% BLENDER 3D PORTRAIT STAGE + BOTTOM 30% KARAOKE SOMA-VOICE DIALOGUE -->
+    <!-- 5b. Responsive Portrait Mobile Companion Deck (replaces dead black void on tall phone screens!) -->
+    <section id="mobile-deck" class="mobile-deck hidden" aria-label="모바일 컨트롤">
+      <div class="mobile-deck-head">
+        <span id="mobile-room-title" class="mobile-room-title">견유의 탐정 사무소</span>
+        <span id="mobile-lucidity" class="mobile-lucidity">이성 5/5</span>
+      </div>
+      <p id="mobile-caption" class="mobile-caption">화면을 터치해 이동하고 주변 단서를 조사하세요.</p>
+      <div id="mobile-actions" class="mobile-actions"></div>
+    </section>
+
+    <!-- 6. TOP 70% COMMERCIAL SAM & MAX 3D PORTRAIT STAGE + BOTTOM 30% KARAOKE VOICE DIALOGUE -->
     <section id="portrait-dialogue" class="portrait-dialogue hidden" role="dialog" aria-label="중요 대화">
       <div class="portrait-stage-70">
+        <div class="noir-rain-bg" aria-hidden="true"></div>
         <canvas id="portrait-3d-canvas" class="portrait-3d-canvas"></canvas>
       </div>
       <div class="dialogue-box-30">
@@ -70,8 +81,8 @@
             <span id="dlg-speaker-title" class="speaker-title"></span>
           </div>
           <div class="dialogue-controls">
-            <span id="dlg-sync-badge" class="sync-badge">🎙 soma-voice</span>
-            <button id="dlg-skip-btn" class="dlg-skip-btn hidden" type="button">스킵 ⏭</button>
+            <span id="dlg-sync-badge" class="sync-badge">VOICE</span>
+            <button id="dlg-skip-btn" class="dlg-skip-btn hidden" type="button">스킵 &gt;&gt;</button>
           </div>
         </div>
         <div id="dlg-karaoke-text" class="karaoke-text"></div>
@@ -85,14 +96,23 @@
       </div>
     </section>
 
+    <!-- 6b. ERA-NATIVE PIXEL DIALOGUE CONTROLS & CHOICES (Era 0-4 rendered inside pixelcore UiBatch!) -->
+    <div id="era-dialogue-bar" class="era-dialogue-bar hidden" role="dialog" aria-label="시대별 대화 선택">
+      <div id="era-dlg-choices" class="era-dlg-choices hidden"></div>
+      <div class="era-dlg-actions">
+        <span id="era-dlg-hint" class="era-dlg-hint"></span>
+        <button id="era-dlg-next" class="era-dlg-btn" type="button">다음 ▶</button>
+      </div>
+    </div>
+
     <!-- 7. ULTIMA II / III ANIMATED 2-BIT 320x200 TITLE SCREEN -->
     <section id="title-screen" class="title-screen" aria-label="타이틀 화면">
       <canvas id="ultima-title-canvas" class="ultima-title-canvas" width="320" height="200"></canvas>
       <div class="title-menu-wrap">
-        <button id="btn-new-game" class="ultima-btn primary" type="button">▶ 새 수사 시작</button>
-        <button id="btn-continue" class="ultima-btn hidden" type="button">↺ 이어하기</button>
-        <button id="btn-cast-intro" class="ultima-btn" type="button">★ 주인공 소개</button>
-        <button id="btn-title-settings" class="ultima-btn" type="button">⚙ 설정</button>
+        <button id="btn-new-game" class="ultima-btn primary" type="button">&gt; 새 수사 시작</button>
+        <button id="btn-continue" class="ultima-btn hidden" type="button">&lt; 이어하기</button>
+        <button id="btn-cast-intro" class="ultima-btn" type="button">* 주인공 소개</button>
+        <button id="btn-title-settings" class="ultima-btn" type="button">+ 설정</button>
       </div>
       <div class="title-credit">2LAB.AI · RUST WEBASSEMBLY · PRESS CLICK OR ENTER</div>
     </section>

@@ -1,9 +1,50 @@
-// Live Three.js WebGL2 Top-70% 3D Blender Character Portrait Stage!
-// Renders HUGE sculpted Blender GLB characters on Left & Right with 3-point theatrical lighting,
-// active-speaker zoom/spotlight, idle breathing, blinking eyelids, ear bounce, and voice-synced jaw lip-sync!
+// Live Three.js WebGL2 Top-70% Commercial-Grade Sam & Max 3D Character Portrait Stage!
+// Loads sculpted & textured Telltale-style GLB characters on Left & Right with 3-point comic-noir lighting,
+// inverted-hull black comic ink outlines, active-speaker zoom/spotlight, and voice-RMS reactive animation!
 
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
+
+/**
+ * Adds a crisp Telltale Sam & Max inverted-hull comic ink outline shell along smooth vertex normals!
+ */
+export function applyComicOutline(root, thickness = 0.011, color = 0x100e14) {
+  const outlineMat = new THREE.MeshBasicMaterial({
+    color,
+    side: THREE.BackSide,
+  });
+  const toAdd = [];
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry || obj.userData._isOutline) return;
+    if (obj.material) {
+      obj.material.roughness = 0.72;
+      obj.material.metalness = 0.04;
+    }
+    const geo = obj.geometry.clone();
+    const pos = geo.attributes.position;
+    const nrm = geo.attributes.normal;
+    if (pos && nrm) {
+      for (let i = 0; i < pos.count; i++) {
+        pos.setXYZ(
+          i,
+          pos.getX(i) + nrm.getX(i) * thickness,
+          pos.getY(i) + nrm.getY(i) * thickness,
+          pos.getZ(i) + nrm.getZ(i) * thickness
+        );
+      }
+      pos.needsUpdate = true;
+    }
+    const shell = new THREE.Mesh(geo, outlineMat);
+    shell.userData._isOutline = true;
+    toAdd.push({ parent: obj.parent || root, shell, ref: obj });
+  });
+  for (const { parent, shell, ref } of toAdd) {
+    shell.position.copy(ref.position);
+    shell.rotation.copy(ref.rotation);
+    shell.scale.copy(ref.scale);
+    parent.add(shell);
+  }
+}
 
 export class Portrait3DStage {
   constructor(canvas) {
@@ -34,7 +75,7 @@ export class Portrait3DStage {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.toneMappingExposure = 1.18;
     } catch (e) {
       console.warn('Portrait3D WebGL init fallback:', e);
       this.renderer = null;
@@ -42,24 +83,28 @@ export class Portrait3DStage {
     }
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(27, 16 / 9, 0.1, 30);
-    this.camera.position.set(0, 1.18, 3.85);
-    this.camera.lookAt(0, 1.10, 0);
+    this.camera = new THREE.PerspectiveCamera(25, 16 / 9, 0.1, 30);
+    this.camera.position.set(0, 1.44, 3.22);
+    this.camera.lookAt(0, 1.38, 0);
 
-    // Dramatic AAA Studio 3-Point Portrait Lighting!
-    this.ambient = new THREE.HemisphereLight(0xdce8ff, 0x261e2a, 0.85);
+    // Commercial Telltale Sam & Max 4-Point Theatrical Lighting (warm face eye-catch fill so Gyeon-yu's eyes gleam!)
+    this.ambient = new THREE.HemisphereLight(0xfff5e4, 0x2c3046, 1.18);
     this.scene.add(this.ambient);
 
-    this.keyLeft = new THREE.SpotLight(0xfff1d6, 3.8, 12, Math.PI / 3.2, 0.55);
-    this.keyLeft.position.set(-2.2, 2.5, 3.2);
+    this.faceFill = new THREE.DirectionalLight(0xfff0d4, 1.15);
+    this.faceFill.position.set(0.0, 1.55, 3.6);
+    this.scene.add(this.faceFill);
+
+    this.keyLeft = new THREE.SpotLight(0xfff4dd, 4.2, 12, Math.PI / 2.8, 0.55);
+    this.keyLeft.position.set(-2.0, 2.6, 3.2);
     this.scene.add(this.keyLeft);
 
-    this.keyRight = new THREE.SpotLight(0xfff1d6, 3.8, 12, Math.PI / 3.2, 0.55);
-    this.keyRight.position.set(2.2, 2.5, 3.2);
+    this.keyRight = new THREE.SpotLight(0xfff4dd, 4.2, 12, Math.PI / 2.8, 0.55);
+    this.keyRight.position.set(2.0, 2.6, 3.2);
     this.scene.add(this.keyRight);
 
-    this.rimBack = new THREE.DirectionalLight(0xffcf7a, 1.8);
-    this.rimBack.position.set(0, 2.2, -3.0);
+    this.rimBack = new THREE.DirectionalLight(0x88ccff, 1.55);
+    this.rimBack.position.set(0, 2.3, -3.0);
     this.scene.add(this.rimBack);
 
     this.leftSlot = new THREE.Group();
@@ -77,9 +122,8 @@ export class Portrait3DStage {
     const h = Math.max(200, this.canvas.clientHeight || Math.floor(window.innerHeight * 0.7));
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // On narrow mobile screens, pull camera back slightly so both huge 3D portraits fit comfortably!
     const narrow = w / h < 1.15;
-    this.camera.position.z = narrow ? 5.15 : 3.75;
+    this.camera.position.z = narrow ? 4.45 : 3.22;
     this.camera.updateProjectionMatrix();
   }
 
@@ -89,7 +133,10 @@ export class Portrait3DStage {
       const p = new Promise((resolve) => {
         this.loader.load(
           `assets/models/${charId}.glb`,
-          (gltf) => resolve(gltf.scene),
+          (gltf) => {
+            applyComicOutline(gltf.scene, charId === 'apo' ? 0.008 : 0.010, 0x100e14);
+            resolve(gltf.scene);
+          },
           undefined,
           () => resolve(null)
         );
@@ -99,23 +146,13 @@ export class Portrait3DStage {
     const base = await this.modelCache.get(charId);
     if (!base) return null;
     const clone = base.clone(true);
-    // Locate articulated bones/nodes exported from Blender!
-    const rig = { root: clone, torso: null, head: null, jaw: null, earL: null, earR: null, lidL: null, lidR: null, armL: null, armR: null, baseY: 0 };
-    clone.traverse((obj) => {
-      if (obj.name === 'Torso') rig.torso = obj;
-      else if (obj.name === 'Head') rig.head = obj;
-      else if (obj.name === 'Jaw') rig.jaw = obj;
-      else if (obj.name === 'EarL') rig.earL = obj;
-      else if (obj.name === 'EarR') rig.earR = obj;
-      else if (obj.name === 'EyelidL') rig.lidL = obj;
-      else if (obj.name === 'EyelidR') rig.lidR = obj;
-      else if (obj.name === 'ArmL') rig.armL = obj;
-      else if (obj.name === 'ArmR') rig.armR = obj;
-    });
-    // Adjust height for shorter Apo so his expressive face & tall ears fill the top 70% frame cleanly!
-    rig.baseY = charId === 'apo' ? 0.22 : 0.0;
-    clone.position.y = rig.baseY;
-    return rig;
+    // Normalize framing so both tall human/hound detectives and shorter Apo fill the Top-70% bust frame cleanly!
+    const isApo = charId === 'apo';
+    const baseScale = isApo ? 1.16 : 1.0;
+    const baseY = isApo ? 0.42 : 0.0;
+    clone.position.y = baseY;
+    clone.scale.setScalar(baseScale);
+    return { root: clone, baseScale, baseY, charId };
   }
 
   async setCast(leftId, rightId, activeSide = 'left') {
@@ -168,45 +205,27 @@ export class Portrait3DStage {
   animateRig(slot, rig, side, t, isActive, mouth) {
     if (!rig) return;
     const isLeft = side === 'left';
-    const xBase = isLeft ? -1.04 : 1.04;
-    const yawBase = isLeft ? 0.36 : -0.36;
+    const xBase = isLeft ? -0.78 : 0.78;
+    const yawBase = isLeft ? 0.34 : -0.34;
 
-    // Dramatic scale & spotlight framing (make portraits HUGE across the 70% stage!)
-    const targetScale = isActive ? 1.38 : 1.18;
-    const curS = slot.scale.x || 1.25;
+    // Dramatic speaker emphasis zoom & comic-noir voice-RMS squash/nod!
+    const targetScale = isActive ? 1.18 : 1.02;
+    const curS = slot.scale.x || 1.08;
     const s = curS + (targetScale - curS) * 0.12;
-    slot.scale.set(s, s, s);
+    const talkSquash = isActive ? mouth * 0.032 : 0;
+    slot.scale.set(s * (1 - talkSquash * 0.45), s * (1 + talkSquash), s);
 
-    const targetZ = isActive ? 0.35 : -0.18;
+    const targetZ = isActive ? 0.32 : -0.18;
     slot.position.x = xBase;
     slot.position.z += (targetZ - slot.position.z) * 0.12;
-    slot.position.y = -0.32 + Math.sin(t * 2.1 + (isLeft ? 0 : 1.8)) * 0.018;
-    slot.rotation.y = yawBase + Math.sin(t * 0.9 + (isLeft ? 0 : 2)) * 0.06;
 
-    // Head conversational nod & jaw voice lip-sync!
-    if (rig.head) {
-      rig.head.rotation.x = isActive ? Math.sin(t * 5.2) * 0.045 * (0.3 + mouth) : Math.sin(t * 1.4) * 0.02;
-      rig.head.rotation.z = Math.sin(t * 1.6 + (isLeft ? 0 : 1)) * 0.03;
-    }
-    if (rig.jaw) {
-      const open = isActive ? mouth * 0.38 : 0.0;
-      rig.jaw.rotation.x = open;
-    }
-    // Periodic natural eye blink!
-    const blinkCycle = (t + (isLeft ? 0.4 : 2.1)) % 4.3;
-    const blink = blinkCycle > 4.14 ? 2.6 : 0.35;
-    if (rig.lidL) rig.lidL.scale.y = blink;
-    if (rig.lidR) rig.lidR.scale.y = blink;
+    const breathe = Math.sin(t * 2.1 + (isLeft ? 0 : 1.8)) * 0.015;
+    const talkBounce = isActive ? mouth * 0.032 * Math.abs(Math.sin(t * 11)) : 0;
+    slot.position.y = -0.26 + breathe + talkBounce;
 
-    // Expressive ear bounce on Gyeon-yu & Apo!
-    if (rig.earL) rig.earL.rotation.z = Math.sin(t * (isActive ? 6.5 : 2.0)) * (isActive ? 0.12 : 0.04);
-    if (rig.earR) rig.earR.rotation.z = -Math.sin(t * (isActive ? 6.5 : 2.0) + 0.5) * (isActive ? 0.12 : 0.04);
-
-    if (rig.armL && rig.armR) {
-      const gest = isActive ? mouth * 0.22 : 0;
-      rig.armL.rotation.x = -0.1 - gest * Math.sin(t * 4.5);
-      rig.armR.rotation.x = -0.1 + gest * Math.cos(t * 4.5);
-    }
+    slot.rotation.y = yawBase + Math.sin(t * 0.95 + (isLeft ? 0 : 2.0)) * 0.055;
+    slot.rotation.x = isActive ? Math.sin(t * 6.0) * 0.045 * (0.25 + mouth) : Math.sin(t * 1.4) * 0.015;
+    slot.rotation.z = (isLeft ? -1 : 1) * (isActive ? 0.025 + mouth * 0.03 : 0.0) + Math.sin(t * 1.7 + (isLeft ? 0 : 1)) * 0.022;
   }
 
   render(t) {
@@ -215,9 +234,8 @@ export class Portrait3DStage {
     const leftActive = this.activeSide === 'left' || this.activeSide === 'both';
     const rightActive = this.activeSide === 'right' || this.activeSide === 'both';
 
-    // Focus key spotlights dynamically onto the speaking character!
-    this.keyLeft.intensity += ((leftActive ? 4.6 : 1.4) - this.keyLeft.intensity) * 0.12;
-    this.keyRight.intensity += ((rightActive ? 4.6 : 1.4) - this.keyRight.intensity) * 0.12;
+    this.keyLeft.intensity += ((leftActive ? 4.4 : 1.5) - this.keyLeft.intensity) * 0.12;
+    this.keyRight.intensity += ((rightActive ? 4.4 : 1.5) - this.keyRight.intensity) * 0.12;
 
     this.animateRig(this.leftSlot, this.leftModel, 'left', t, leftActive, leftActive ? mouth : 0);
     this.animateRig(this.rightSlot, this.rightModel, 'right', t, rightActive, rightActive ? mouth : 0);

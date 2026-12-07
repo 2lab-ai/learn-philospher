@@ -1,259 +1,493 @@
-// Authentic Ultima II / Ultima III: Exodus (1982-83) inspired 320x200 2-bit Monochrome Animated Title Screen!
-// Crisp 4-tone monochrome palette (#090b0d, #42484e, #9aa2aa, #eef3f7), battlement frame,
-// flickering torches, cosmic vortex, temple silhouette, and bottom-strip animated detective parade!
+/**
+ * Authentic 1983 IBM PC DOS CGA 320x200 4-Color Title Screen
+ * Homage to "Exodus: Ultima III" (Origin Systems, 1983)
+ *
+ * STRICT HARDWARE PHYSICS:
+ *  - Native framebuffer: 320 x 200 integer pixels
+ *  - Exact 4-color CGA Palette 1 ONLY:
+ *      0: #000000 (Black)
+ *      1: #55FFFF (Bright Cyan)
+ *      2: #FF55FF (Bright Magenta)
+ *      3: #FFFFFF (White)
+ *  - ZERO dithering on logo/text/sprites (0.00% checkerboard!)
+ *  - ZERO anti-aliasing (no ctx.fillText — 100% 1-bit Galmuri & custom bitmap glyphs)
+ */
+import { drawBitmapTextRgba } from './assets/fonts/galmuri-bitmaps.js';
 
-const P0 = '#090b0d';
-const P1 = '#42484e';
-const P2 = '#9aa2aa';
-const P3 = '#eef3f7';
+const W = 320;
+const H = 200;
+
+const C_BLK = [0x00, 0x00, 0x00];
+const C_CYN = [0x55, 0xff, 0xff];
+const C_MAG = [0xff, 0x55, 0xff];
+const C_WHT = [0xff, 0xff, 0xff];
+
+// Custom 10x12 giant retro block-serif uppercase bitmap glyphs for "APORIA"
+// Designed specifically for Exodus: Ultima III giant Cyan-filled + White-outlined logo!
+const BIG_FONT = {
+  A: [
+    '....####....',
+    '...######...',
+    '..###..###..',
+    '..##....##..',
+    '.###....###.',
+    '.##########.',
+    '.##########.',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+  ],
+  P: [
+    '##########..',
+    '###########.',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###########.',
+    '##########..',
+    '###.........',
+    '###.........',
+    '###.........',
+    '###.........',
+    '###.........',
+  ],
+  O: [
+    '..########..',
+    '.##########.',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###......###',
+    '.##########.',
+    '..########..',
+  ],
+  R: [
+    '##########..',
+    '###########.',
+    '###......###',
+    '###......###',
+    '###......###',
+    '###########.',
+    '#########...',
+    '###...###...',
+    '###....###..',
+    '###.....###.',
+    '###......###',
+    '###......###',
+  ],
+  I: [
+    '.##########.',
+    '.##########.',
+    '....####....',
+    '....####....',
+    '....####....',
+    '....####....',
+    '....####....',
+    '....####....',
+    '....####....',
+    '....####....',
+    '.##########.',
+    '.##########.',
+  ],
+};
+
+// Crisp 1-bit Exodus-style animated bottom-strip silhouettes (16x18 each)
+const SPR_GYEONYU = [
+  // Frame 0
+  [
+    '.....######.....',
+    '....########....',
+    '..############..',
+    '....########....',
+    '....##.##.###...',
+    '....########....',
+    '.....#####......',
+    '....#######.....',
+    '...#########....',
+    '...##.###.##....',
+    '..###.###.###...',
+    '..##..###..##...',
+    '.....#####......',
+    '....##...##.....',
+    '...##.....##....',
+    '...##.....##....',
+    '..###.....###...',
+    '................',
+  ],
+  // Frame 1
+  [
+    '.....######.....',
+    '....########....',
+    '..############..',
+    '....########....',
+    '....##.##.###...',
+    '....########....',
+    '.....#####......',
+    '....#######.....',
+    '...#########....',
+    '...##.###.##....',
+    '...##.###.##....',
+    '....#######.....',
+    '.....#####......',
+    '.....##.##......',
+    '....##...##.....',
+    '....##...##.....',
+    '....###..###....',
+    '................',
+  ],
+];
+
+const SPR_APO = [
+  // Frame 0 (hop low)
+  [
+    '....##...##.....',
+    '....##...##.....',
+    '....##...##.....',
+    '....##...##.....',
+    '....##...##.....',
+    '...#########....',
+    '..##.##.##.##...',
+    '..###########...',
+    '..##.#####.##...',
+    '...#########....',
+    '....#######.....',
+    '...##.###.##....',
+    '...#########....',
+    '....#######.....',
+    '....##...##.....',
+    '...###...###....',
+    '................',
+    '................',
+  ],
+  // Frame 1 (hop high)
+  [
+    '...##.....##....',
+    '...##.....##....',
+    '....##...##.....',
+    '....##...##.....',
+    '...#########....',
+    '..##.##.##.##...',
+    '..###########...',
+    '..##.#####.##...',
+    '...#########....',
+    '....#######.....',
+    '..###.###.###...',
+    '...#########....',
+    '....#######.....',
+    '...##.....##....',
+    '..###.....###...',
+    '................',
+    '................',
+    '................',
+  ],
+];
+
+const SPR_PHILOSOPHER = [
+  // Frame 0
+  [
+    '.....#####......',
+    '....#######.....',
+    '....##.#.##.....',
+    '....#######.....',
+    '....#######..#..',
+    '.....#####...#..',
+    '...#########.#..',
+    '..##########.#..',
+    '..##.#####.###..',
+    '..##.#####...#..',
+    '...#######...#..',
+    '...#######...#..',
+    '...#######...#..',
+    '...###.###...#..',
+    '..###...###..#..',
+    '..##.....##..#..',
+    '................',
+    '................',
+  ],
+  // Frame 1
+  [
+    '.....#####......',
+    '....#######.....',
+    '....##.#.##.....',
+    '....#######.....',
+    '....#######..#..',
+    '.....#####...#..',
+    '...#########.#..',
+    '..##########.#..',
+    '..##.#####.###..',
+    '..##.#####...#..',
+    '...#######...#..',
+    '...#######...#..',
+    '...#######...#..',
+    '....##.##....#..',
+    '...##...##...#..',
+    '...###.###...#..',
+    '................',
+    '................',
+  ],
+];
+
+const SPR_OWL = [
+  // Wings up
+  [
+    '.##..........##.',
+    '####........####',
+    '.####..##..####.',
+    '..############..',
+    '...##.####.##...',
+    '....########....',
+    '.....######.....',
+    '......####......',
+    '.....##..##.....',
+    '................',
+  ],
+  // Wings down
+  [
+    '................',
+    '......####......',
+    '.....######.....',
+    '...##.####.##...',
+    '..############..',
+    '.####.####.####.',
+    '####..####..####',
+    '.##....##....##.',
+    '................',
+    '................',
+  ],
+];
+
+// Deterministic hill ridge silhouette for bottom Exodus cutout (strictly below frame line y=126!)
+const RIDGE = new Int16Array(W);
+for (let x = 0; x < W; x++) {
+  const wave =
+    Math.sin(x * 0.065) * 4.5 +
+    Math.cos(x * 0.17) * 3.0 +
+    Math.sin(x * 0.41) * 1.8;
+  RIDGE[x] = Math.max(131, Math.round(137 + wave));
+}
 
 export class UltimaTitleRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.canvas.width = 320;
-    this.canvas.height = 200;
-    this.ctx = canvas.getContext('2d');
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.ctx.imageSmoothingEnabled = false;
+    this.img = this.ctx.createImageData(W, H);
+    this.rgba = this.img.data;
+    this.raf = null;
+    this.t = 0;
     this.running = false;
-    this.rafId = null;
-    this.t0 = performance.now();
-
-    // Deterministic retro starfield
-    this.stars = [];
-    let s = 1983;
-    for (let i = 0; i < 64; i++) {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      const x = 14 + (s % 292);
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      const y = 14 + (s % 88);
-      this.stars.push({ x, y, phase: (i * 0.7) % 6.28 });
-    }
   }
 
   start() {
     if (this.running) return;
     this.running = true;
-    const loop = (now) => {
+    let last = performance.now();
+    const tick = (now) => {
       if (!this.running) return;
-      this.draw((now - this.t0) / 1000);
-      this.rafId = requestAnimationFrame(loop);
+      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+      last = now;
+      this.t += dt;
+      this.render(this.t);
+      this.raf = requestAnimationFrame(tick);
     };
-    this.rafId = requestAnimationFrame(loop);
+    this.render(0);
+    this.raf = requestAnimationFrame(tick);
   }
 
   stop() {
     this.running = false;
-    if (this.rafId) cancelAnimationFrame(this.rafId);
-    this.rafId = null;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = null;
   }
 
-  draw(t) {
-    const c = this.ctx;
-    const W = 320;
-    const H = 200;
+  px(x, y, col) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    if (ix < 0 || ix >= W || iy < 0 || iy >= H) return;
+    const i = (iy * W + ix) * 4;
+    this.rgba[i] = col[0];
+    this.rgba[i + 1] = col[1];
+    this.rgba[i + 2] = col[2];
+    this.rgba[i + 3] = 255;
+  }
 
-    // 1. Deep 2-bit midnight void
-    c.fillStyle = P0;
-    c.fillRect(0, 0, W, H);
+  rect(x, y, w, h, col) {
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(W, Math.floor(x + w));
+    const y1 = Math.min(H, Math.floor(y + h));
+    for (let py = y0; py < y1; py++) {
+      for (let px = x0; px < x1; px++) {
+        const i = (py * W + px) * 4;
+        this.rgba[i] = col[0];
+        this.rgba[i + 1] = col[1];
+        this.rgba[i + 2] = col[2];
+        this.rgba[i + 3] = 255;
+      }
+    }
+  }
 
-    // 2. Twinkling 2-bit starfield
-    for (const st of this.stars) {
-      const b = Math.sin(t * 2.8 + st.phase);
-      c.fillStyle = b > 0.35 ? P3 : b > -0.25 ? P2 : P1;
-      c.fillRect(st.x, st.y, 1, 1);
-      if (b > 0.82) {
-        c.fillStyle = P2;
-        c.fillRect(st.x - 1, st.y, 3, 1);
-        c.fillRect(st.x, st.y - 1, 1, 3);
+  hline(x0, x1, y, col) {
+    this.rect(x0, y, x1 - x0 + 1, 1, col);
+  }
+
+  vline(x, y0, y1, col) {
+    this.rect(x, y0, 1, y1 - y0 + 1, col);
+  }
+
+  drawBigLogo(word, cx, topY, sx, sy) {
+    const letters = word.split('');
+    const gw = 12 * sx;
+    const gap = 4;
+    const totalW = letters.length * gw + (letters.length - 1) * gap;
+    let ox = Math.floor(cx - totalW / 2);
+
+    // 1. Crisp 2px pure WHITE outer border around every giant Cyan letter (ZERO dithering!)
+    for (const ch of letters) {
+      const grid = BIG_FONT[ch];
+      if (grid) {
+        for (let r = 0; r < grid.length; r++) {
+          for (let c = 0; c < grid[r].length; c++) {
+            if (grid[r][c] !== '#') continue;
+            this.rect(ox + c * sx - 1, topY + r * sy - 1, sx + 2, sy + 2, C_WHT);
+          }
+        }
+      }
+      ox += gw + gap;
+    }
+
+    // 2. Crisp solid BRIGHT CYAN interior fill (exact Exodus: Ultima III palette!)
+    ox = Math.floor(cx - totalW / 2);
+    for (const ch of letters) {
+      const grid = BIG_FONT[ch];
+      if (grid) {
+        for (let r = 0; r < grid.length; r++) {
+          for (let c = 0; c < grid[r].length; c++) {
+            if (grid[r][c] !== '#') continue;
+            this.rect(ox + c * sx, topY + r * sy, sx, sy, C_CYN);
+          }
+        }
+      }
+      ox += gw + gap;
+    }
+  }
+
+  drawSprite(grid, x, y, col, flip = false) {
+    const h = grid.length;
+    const w = grid[0].length;
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        if (grid[r][c] !== '#') continue;
+        const dx = flip ? (w - 1 - c) : c;
+        this.px(x + dx, y + r, col);
+      }
+    }
+  }
+
+  render(t) {
+    // 1. Pure black base
+    this.rect(0, 0, W, H, C_BLK);
+
+    // 2. Iconic Exodus: Ultima III vertical MAGENTA / BLACK pinstripe frame!
+    // Left, right, top, and bottom borders in pure 1px alternating magenta/black columns
+    for (let x = 2; x < W - 2; x += 2) {
+      // Top border stripe band
+      this.vline(x, 2, 11, C_MAG);
+      // Bottom floor stripe band
+      this.vline(x, 126, H - 3, C_MAG);
+      // Left & right vertical pillars
+      if (x < 12 || x >= W - 12) {
+        this.vline(x, 12, 125, C_MAG);
       }
     }
 
-    // 3. Swirling Ultima-style Cosmic Aporia Vortex behind the title banner
-    const vx = 160;
-    const vy = 62;
-    for (let r = 10; r < 54; r += 6) {
-      const ang = t * (r % 12 === 0 ? 0.9 : -0.7) + r * 0.3;
-      for (let k = 0; k < 14; k++) {
-        const a = ang + (k / 14) * Math.PI * 2;
-        const px = Math.round(vx + Math.cos(a) * r * 1.45);
-        const py = Math.round(vy + Math.sin(a) * r * 0.58);
-        c.fillStyle = (k + Math.floor(t * 4)) % 3 === 0 ? P2 : P1;
-        c.fillRect(px, py, 2, 1);
-      }
+    // Crisp outer & inner double hairline frame (exact CGA white/cyan)
+    this.hline(1, W - 2, 1, C_MAG);
+    this.hline(1, W - 2, H - 2, C_MAG);
+    this.vline(1, 1, H - 2, C_MAG);
+    this.vline(W - 2, 1, H - 2, C_MAG);
+
+    this.hline(12, W - 13, 12, C_CYN);
+    this.hline(12, W - 13, 125, C_CYN);
+    this.vline(12, 12, 125, C_CYN);
+    this.vline(W - 13, 12, 125, C_CYN);
+
+    // Corner pixel rivets
+    for (const [rx, ry] of [[14, 14], [W - 17, 14], [14, 121], [W - 17, 121]]) {
+      this.rect(rx, ry, 3, 3, C_WHT);
     }
 
-    // 4. Distant Ancient Temple Silhouette on Horizon (Ultima II/III castle mood)
-    c.fillStyle = P1;
-    // Rolling hills
-    for (let x = 10; x < 310; x += 2) {
-      const hh = Math.round(112 - Math.sin(x * 0.032) * 8 - Math.cos(x * 0.07) * 4);
-      c.fillRect(x, hh, 2, 128 - hh);
+    // 3. Giant Zero-Dither Cyan+White "APORIA" Logo (exact Exodus: Ultima III hero presence!)
+    this.drawBigLogo('APORIA', W / 2, 21, 3, 4);
+
+    // 4. Crisp 1-bit Gothic White Korean Title "아포리아 탐정단 III" (ZERO AA, ZERO dithering!)
+    drawBitmapTextRgba(this.rgba, W, H, '아포리아 탐정단 III', W / 2, 74, {
+      kind: 'g11b',
+      scale: 2,
+      align: 'center',
+      rgb: C_WHT,
+      shadowRgb: C_MAG,
+    });
+
+    // Crisp Magenta divider bar cleanly below subtitle + Cyan tagline
+    this.hline(42, W - 43, 105, C_MAG);
+    drawBitmapTextRgba(this.rgba, W, H, 'THE CASE OF THE STOLEN ARCHE', W / 2, 110, {
+      kind: 'g9',
+      scale: 1,
+      align: 'center',
+      rgb: C_CYN,
+    });
+
+    // 5. Exodus: Ultima III Black Cutout Parade Stage inside the bottom magenta pinstripe band!
+    for (let x = 14; x < W - 14; x++) {
+      const top = RIDGE[x];
+      this.vline(x, top, 166, C_BLK);
     }
-    // Greek temple silhouette center-right
-    c.fillStyle = P2;
-    c.fillRect(216, 94, 56, 3); // roof base
-    for (let i = 0; i < 10; i++) {
-      c.fillRect(218 + i * 2, 93 - Math.floor(i * 0.7), 52 - i * 4, 1);
-    }
-    for (let cx = 220; cx <= 264; cx += 11) {
-      c.fillRect(cx, 97, 4, 20);
-    }
-    c.fillStyle = P1;
-    c.fillRect(214, 117, 60, 4);
+    // Crisp white ground line under the parade
+    this.hline(14, W - 15, 166, C_CYN);
 
-    // 5. Ornate Ultima II/III Chiseled Battlement Border Frame!
-    c.fillStyle = P3;
-    c.fillRect(4, 4, W - 8, 2);
-    c.fillRect(4, H - 6, W - 8, 2);
-    c.fillRect(4, 4, 2, H - 8);
-    c.fillRect(W - 6, 4, 2, H - 8);
-    c.fillStyle = P2;
-    c.fillRect(8, 8, W - 16, 1);
-    c.fillRect(8, H - 9, W - 16, 1);
-    c.fillRect(8, 8, 1, H - 16);
-    c.fillRect(W - 9, 8, 1, H - 16);
-    // Battlement crenels along top bar
-    for (let x = 14; x < W - 18; x += 12) {
-      c.fillStyle = P2;
-      c.fillRect(x, 6, 6, 2);
-    }
+    // Animated crisp 1-bit pixel silhouettes marching across the black cutout
+    const safeT = Math.max(0, Number.isFinite(t) ? t : 0);
+    const frame = Math.abs(Math.floor(safeT * 4.5)) % 2;
+    const march = Math.floor((safeT * 16) % 292);
+    const wrapX = (base) => {
+      const span = 292;
+      const x = ((base + march) % span) + 14;
+      return x;
+    };
 
-    // 6. Flickering Ultima Pixel Torches flanking the title banner!
-    this.drawTorch(c, 30, 56, t);
-    this.drawTorch(c, 290, 56, t + 1.4);
+    const ax = wrapX(22);
+    const gx = wrapX(48);
+    const px1 = wrapX(118);
+    const px2 = wrapX(160);
+    const ox = wrapX(218);
 
-    // 7. Engraved Classic Title Cartouche ("APORIA DETECTIVES / 아포리아 탐정단")
-    c.fillStyle = P0;
-    c.fillRect(52, 22, 216, 56);
-    c.fillStyle = P2;
-    c.fillRect(52, 22, 216, 2);
-    c.fillRect(52, 76, 216, 2);
-    c.fillRect(52, 22, 2, 56);
-    c.fillRect(266, 22, 2, 56);
-    // Dithered corner rivets
-    c.fillStyle = P3;
-    c.fillRect(56, 26, 3, 3);
-    c.fillRect(261, 26, 3, 3);
-    c.fillRect(56, 71, 3, 3);
-    c.fillRect(261, 71, 3, 3);
+    const drawClipped = (spr, x, y, col) => {
+      if (x < 14 || x + spr[0].length > W - 14) return;
+      this.drawSprite(spr, x, y, col);
+    };
 
-    // Top small Latin/English crest like Ultima II/III
-    c.font = 'bold 8px "Space Mono", monospace';
-    c.textAlign = 'center';
-    c.fillStyle = P2;
-    c.fillText('CHRONICLES OF PHILOSOPHY', 160, 35);
+    drawClipped(SPR_APO[frame], ax, 148 - frame * 2, C_WHT);
+    drawClipped(SPR_GYEONYU[frame], gx, 148, C_WHT);
+    drawClipped(SPR_PHILOSOPHER[frame], px1, 148, C_CYN);
+    drawClipped(SPR_PHILOSOPHER[1 - frame], px2, 148, C_WHT);
+    drawClipped(SPR_OWL[frame], ox, 140 + (frame ? -2 : 2), C_CYN);
 
-    // Giant chiseled Korean title with 1px pixel shadow!
-    c.font = '900 22px "Noto Serif KR", serif';
-    c.fillStyle = P1;
-    c.fillText('아포리아 탐정단', 162, 59);
-    c.fillStyle = Math.sin(t * 3.5) > 0.6 ? P3 : '#dce4ec';
-    c.fillText('아포리아 탐정단', 160, 57);
+    // Clean black inset footer bar for menu strip
+    this.rect(14, 170, W - 28, 25, C_BLK);
+    this.hline(14, W - 15, 170, C_CYN);
+    this.hline(14, W - 15, 194, C_CYN);
+    this.vline(14, 170, 194, C_CYN);
+    this.vline(W - 15, 170, 194, C_CYN);
 
-    // Engraved subtitle bar (ZERO spoilers about future eras!)
-    c.font = 'bold 8px "Space Mono", monospace';
-    c.fillStyle = P2;
-    c.fillText('— THE CASE OF THE STOLEN ARCHE —', 160, 71);
-
-    // 8. ICONIC ULTIMA III ANIMATED BOTTOM STAGE PARADE!
-    // Stone road strip at y = 122..148
-    c.fillStyle = P0;
-    c.fillRect(10, 118, 300, 34);
-    c.fillStyle = P2;
-    c.fillRect(10, 118, 300, 1);
-    c.fillRect(10, 151, 300, 1);
-
-    // Checkered 2-bit pixel floor tiles scrolling subtly
-    const scroll = Math.floor(t * 14) % 16;
-    for (let x = 10 - scroll; x < 310; x += 16) {
-      c.fillStyle = P1;
-      c.fillRect(Math.max(10, x), 144, 8, 6);
-    }
-
-    // Marching pixel Gyeon-yu (hound detective) & hopping Apo (rabbit) chasing a glowing mystery pill!
-    const cycleX = ((t * 28) % 340) - 20;
-    const stepFrame = Math.floor(t * 7) % 2;
-    this.drawPixelHound(c, Math.round(cycleX), 144, stepFrame);
-    this.drawPixelRabbit(c, Math.round(cycleX - 24), 144, stepFrame, t);
-    // Floating mystery Logos Pill bobbing ahead of them
-    const pillX = Math.round(cycleX + 32);
-    const pillY = 132 + Math.round(Math.sin(t * 5) * 3);
-    if (pillX > 14 && pillX < 306) {
-      c.fillStyle = P2;
-      c.fillRect(pillX - 4, pillY - 2, 9, 5);
-      c.fillStyle = P3;
-      c.fillRect(pillX - 3, pillY - 1, 7, 3);
-      if (Math.floor(t * 6) % 2 === 0) {
-        c.fillRect(pillX, pillY - 5, 1, 2);
-        c.fillRect(pillX, pillY + 4, 1, 2);
-      }
-    }
-
-    // Subtle CRT scanline weave (2-bit vintage monitor texture)
-    c.fillStyle = 'rgba(0,0,0,0.18)';
-    for (let y = 0; y < H; y += 2) {
-      c.fillRect(0, y, W, 1);
-    }
-  }
-
-  drawTorch(c, x, y, t) {
-    // Iron sconce
-    c.fillStyle = P2;
-    c.fillRect(x - 2, y, 4, 14);
-    c.fillRect(x - 5, y - 2, 10, 3);
-    // Animated 2-bit pixel flame
-    const f = Math.floor(t * 9) % 3;
-    c.fillStyle = P1;
-    c.fillRect(x - 4, y - 9 - f, 8, 7 + f);
-    c.fillStyle = P2;
-    c.fillRect(x - 3, y - 10 - (f % 2), 6, 8);
-    c.fillStyle = P3;
-    c.fillRect(x - 2, y - 8 - f, 4, 6);
-    c.fillRect(x - 1, y - 12 - (f === 1 ? 2 : 0), 2, 3);
-  }
-
-  drawPixelHound(c, x, groundY, step) {
-    if (x < 10 || x > 306) return;
-    const bob = step ? -1 : 0;
-    // Legs
-    c.fillStyle = P2;
-    c.fillRect(x - 3 + (step ? 2 : 0), groundY - 5, 2, 5);
-    c.fillRect(x + 1 - (step ? 2 : 0), groundY - 5, 2, 5);
-    // Trenchcoat
-    c.fillStyle = P2;
-    c.fillRect(x - 5, groundY - 15 + bob, 10, 10);
-    c.fillStyle = P3;
-    c.fillRect(x, groundY - 14 + bob, 2, 6); // tie
-    // Hound head + snout + fedora
-    c.fillStyle = P3;
-    c.fillRect(x - 4, groundY - 21 + bob, 8, 6);
-    c.fillRect(x + 3, groundY - 19 + bob, 4, 3); // snout
-    c.fillStyle = P0;
-    c.fillRect(x + 2, groundY - 20 + bob, 1, 1); // eye
-    c.fillStyle = P1;
-    c.fillRect(x - 5, groundY - 20 + bob, 2, 5); // floppy ear
-    // Fedora
-    c.fillStyle = P3;
-    c.fillRect(x - 6, groundY - 23 + bob, 13, 2);
-    c.fillRect(x - 4, groundY - 26 + bob, 8, 3);
-  }
-
-  drawPixelRabbit(c, x, groundY, step, t) {
-    if (x < 10 || x > 306) return;
-    const hop = Math.round(Math.abs(Math.sin(t * 7)) * 4);
-    const y = groundY - hop;
-    // Tall ears!
-    c.fillStyle = P3;
-    c.fillRect(x - 3, y - 22, 2, 8);
-    c.fillRect(x + 1, y - 21, 2, 7);
-    c.fillRect(x + 2, y - 21, 2, 2); // bent ear tip
-    // Head + plump body
-    c.fillRect(x - 4, y - 14, 8, 6);
-    c.fillRect(x - 3, y - 8, 6, 6);
-    c.fillStyle = P0;
-    c.fillRect(x + 1, y - 12, 1, 1);
-    c.fillStyle = P2;
-    c.fillRect(x - 2 + (step ? 2 : 0), y - 2, 2, 2);
-    c.fillRect(x + 1 - (step ? 2 : 0), y - 2, 2, 2);
+    this.ctx.putImageData(this.img, 0, 0);
   }
 }

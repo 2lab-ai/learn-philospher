@@ -4,6 +4,7 @@
 
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { applyComicOutline } from './portrait3d.js';
 
 const MONUMENTS_3D = [
   { id: 'nietzsche', actionId: 'explore-3d-nietzsche', labelKo: '니체 · 영원회귀 모래시계', pos: new THREE.Vector3(-3.6, 0, -1.4), stand: new THREE.Vector3(-2.6, 0, -0.3) },
@@ -67,22 +68,22 @@ export class World3D {
     }
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0b1020);
-    this.scene.fog = new THREE.FogExp2(0x0b1020, 0.042);
+    this.scene.background = new THREE.Color(0x131932);
+    this.scene.fog = new THREE.FogExp2(0x131932, 0.028);
 
-    this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.1, 80);
-    this.camera.position.set(0, 4.8, 7.6);
-    this.camera.lookAt(0, 1.0, -0.5);
+    this.camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.1, 80);
+    this.camera.position.set(0, 4.4, 7.6);
+    this.camera.lookAt(0, 1.1, -1.2);
 
-    // Warm Parisian Twilight Lighting
-    this.scene.add(new THREE.HemisphereLight(0x8aaeff, 0x201824, 0.95));
-    const moon = new THREE.DirectionalLight(0xffe7c2, 1.45);
-    moon.position.set(6, 10, 5);
+    // Warm Parisian Twilight Bistro Lighting
+    this.scene.add(new THREE.HemisphereLight(0xaac4ff, 0x342430, 1.08));
+    const moon = new THREE.DirectionalLight(0xffe8c4, 1.55);
+    moon.position.set(5, 9, 6);
     this.scene.add(moon);
 
-    for (const [x, z, col] of [[-4.8, -4.4, 0xffd27d], [0, -4.4, 0x86e0ff], [4.8, -4.4, 0xffd27d]]) {
-      const pt = new THREE.PointLight(col, 3.2, 14);
-      pt.position.set(x, 3.6, z);
+    for (const [x, z, col] of [[-5.4, -4.3, 0xffc96b], [0, -4.5, 0xffd284], [5.4, -4.3, 0xffc96b], [-3.6, -1.4, 0xffc266], [3.6, -1.4, 0x7acbff]]) {
+      const pt = new THREE.PointLight(col, 3.6, 15);
+      pt.position.set(x, 3.5, z);
       this.scene.add(pt);
     }
 
@@ -153,10 +154,11 @@ export class World3D {
       });
     }
 
-    // 2. Load playable 3D Blender Detective Duo (Gyeon-yu & Apo)!
+    // 2. Load playable commercial-grade 3D Detective Duo (Gyeon-yu & Apo) with Sam & Max comic ink outlines!
     const gye = await this.loadGLB('assets/models/gyeonyu.glb');
     if (gye) {
-      gye.scale.setScalar(0.82);
+      applyComicOutline(gye, 0.011, 0x100e14);
+      gye.scale.setScalar(0.88);
       gye.position.copy(this.gyeonPos);
       this.scene.add(gye);
       this.rigs.gyeonyu = this.extractRig(gye);
@@ -164,13 +166,14 @@ export class World3D {
 
     const apo = await this.loadGLB('assets/models/apo.glb');
     if (apo) {
-      apo.scale.setScalar(0.76);
+      applyComicOutline(apo, 0.009, 0x100e14);
+      apo.scale.setScalar(0.92);
       apo.position.copy(this.apoPos);
       this.scene.add(apo);
       this.rigs.apo = this.extractRig(apo);
     }
 
-    // 3. Load 3D Modern Philosophers standing beside their iconic Blender monuments!
+    // 3. Load 3D Modern Philosophers standing beside their iconic monuments!
     const npcPlacements = [
       { id: 'nietzsche', actionId: 'explore-3d-nietzsche', label: '니체 (영원회귀)', x: -2.4, z: -1.6, yaw: 0.45 },
       { id: 'wittgenstein', actionId: 'explore-3d-wittgenstein', label: '비트겐슈타인 (사다리)', x: 1.0, z: -2.2, yaw: -0.2 },
@@ -179,7 +182,8 @@ export class World3D {
     for (const p of npcPlacements) {
       const m = await this.loadGLB(`assets/models/${p.id}.glb`);
       if (m) {
-        m.scale.setScalar(0.84);
+        applyComicOutline(m, 0.011, 0x100e14);
+        m.scale.setScalar(0.88);
         m.position.set(p.x, 0, p.z);
         m.rotation.y = p.yaw;
         this.scene.add(m);
@@ -196,12 +200,12 @@ export class World3D {
       this.scene.add(hit);
       this.hitTargets.push(hit);
 
-      // Subtle glowing beacon ring on floor under each philosopher
-      const bGeo = new THREE.RingGeometry(0.65, 0.78, 28);
+      // Subtle warm atmospheric floor light-pool under each philosopher (NOT harsh debug rings!)
+      const bGeo = new THREE.CircleGeometry(0.72, 28);
       bGeo.rotateX(-Math.PI / 2);
-      const bMat = new THREE.MeshBasicMaterial({ color: 0xffe28a, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+      const bMat = new THREE.MeshBasicMaterial({ color: 0xffd478, transparent: true, opacity: 0.22, depthWrite: false });
       const beacon = new THREE.Mesh(bGeo, bMat);
-      beacon.position.set(p.x, 0.03, p.z);
+      beacon.position.set(p.x, 0.02, p.z);
       this.scene.add(beacon);
       this.monumentMarkers.set(p.id, beacon);
     }
@@ -300,14 +304,16 @@ export class World3D {
     this.walkTo3D(m.stand.x, m.stand.z, onArrive);
   }
 
-  /** Project 3D world character head into 2D screen coords for speech bubbles! */
+  /** Project 3D world character head cleanly into 2D screen coords (directly above speaker's head, clear of Apo & Nietzsche!). */
   getSpeakerScreenAnchor(role) {
     const pos = role === 'rabbit' ? this.apoPos.clone() : this.gyeonPos.clone();
-    pos.y += role === 'rabbit' ? 1.55 : 1.85;
+    pos.y += role === 'rabbit' ? 1.55 : 2.10;
     pos.project(this.camera);
+    const sx = (pos.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-pos.y * 0.5 + 0.5) * window.innerHeight;
     return {
-      x: (pos.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-pos.y * 0.5 + 0.5) * window.innerHeight,
+      x: Math.min(window.innerWidth - 220, Math.max(220, sx + 105)),
+      y: Math.min(window.innerHeight - 160, Math.max(120, sy - 14)),
     };
   }
 
@@ -371,18 +377,15 @@ export class World3D {
       }
     }
 
-    // Animate 3D Gyeon-yu rig
+    // Animate 3D Gyeon-yu swagger walk & comic breathing
     const gr = this.rigs.gyeonyu;
     if (gr) {
       gr.root.position.x = this.gyeonPos.x;
       gr.root.position.z = this.gyeonPos.z;
-      gr.root.position.y = this.gyeonWalking ? Math.abs(Math.sin(t * 9)) * 0.08 : 0;
+      gr.root.position.y = this.gyeonWalking ? Math.abs(Math.sin(t * 9.5)) * 0.09 : Math.sin(t * 2.2) * 0.015;
       gr.root.rotation.y = this.gyeonYaw;
-      const swing = this.gyeonWalking ? Math.sin(t * 9) * 0.55 : 0;
-      if (gr.legL) gr.legL.rotation.x = swing;
-      if (gr.legR) gr.legR.rotation.x = -swing;
-      if (gr.armL) gr.armL.rotation.x = -swing * 0.7;
-      if (gr.armR) gr.armR.rotation.x = swing * 0.7;
+      gr.root.rotation.z = this.gyeonWalking ? Math.sin(t * 9.5) * 0.065 : Math.sin(t * 1.4) * 0.015;
+      gr.root.rotation.x = this.gyeonWalking ? 0.05 : 0;
     }
 
     // 2. Walk & Hop 3D Apo smoothly behind Gyeon-yu!
@@ -402,10 +405,21 @@ export class World3D {
     if (ar) {
       ar.root.position.x = this.apoPos.x;
       ar.root.position.z = this.apoPos.z;
-      ar.root.position.y = apoMoving ? Math.abs(Math.sin(t * 11)) * 0.22 : Math.abs(Math.sin(t * 2.4)) * 0.03;
+      const hop = apoMoving ? Math.abs(Math.sin(t * 11)) : 0;
+      ar.root.position.y = apoMoving ? hop * 0.24 : Math.abs(Math.sin(t * 2.6)) * 0.035;
       ar.root.rotation.y = this.apoYaw;
-      if (ar.earL) ar.earL.rotation.x = Math.sin(t * 7) * 0.15;
-      if (ar.earR) ar.earR.rotation.x = -Math.sin(t * 7) * 0.15;
+      ar.root.rotation.z = apoMoving ? Math.sin(t * 11) * 0.08 : Math.sin(t * 2.0) * 0.025;
+      const sq = apoMoving ? 1 + (hop - 0.5) * 0.12 : 1;
+      ar.root.scale.set(0.92 / Math.sqrt(sq), 0.92 * sq, 0.92 / Math.sqrt(sq));
+    }
+
+    // Subtle living idle sway on Modern Philosophers
+    for (const [id, phase] of [['nietzsche', 0.4], ['wittgenstein', 1.7], ['sartre', 3.1]]) {
+      const r = this.rigs[id];
+      if (r) {
+        r.root.position.y = Math.sin(t * 1.9 + phase) * 0.015;
+        r.root.rotation.z = Math.sin(t * 1.2 + phase) * 0.018;
+      }
     }
 
     // 3. Ambient monument motion

@@ -9,7 +9,7 @@
   "domain": "History of Western Philosophy (Ancient to Modern)",
   "knowledgeGoal": "Explore an interconnected world from a 2-bit noir office through Ancient Greece, Early Modernity, and a real-time 3D Modern Philosophy cafe, solving philosophical mysteries through active dialogue and reasoning.",
   "entry": "game/index.html",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minutes": 10,
   "claims": {
     "knowledge": true,
@@ -39,7 +39,7 @@
   "look": {
     "dimension": "2.5d",
     "style": "pixel",
-    "stylisation": "Blender-crafted architectural dioramas and articulated 3D GLB characters shaded live in Rust-WASM across six evolutionary eras: 2-bit 320x200 monochrome, 8-bit DMG mono, 8-bit color, 16-bit VGA, painterly SVGA, and walkable real-time 3D WebGL.",
+    "stylisation": "Built natively on xikhar/pixelcore across authentic hardware eras (1983 4-color CGA Ultima III, 1989 4-shade DMG, 1988 16-color EGA, 1993 256-color VGA SCUMM, 1997 SVGA lit pixel art) with 1-bit zero-AA Galmuri Korean bitmaps, evolving into a real-time walkable 3D WebGL Parisian cafe with commercial-grade sculpted Sam & Max 3D character models.",
     "palette": [
       "#090b0d",
       "#9aa2aa",

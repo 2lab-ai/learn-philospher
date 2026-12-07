@@ -58,9 +58,252 @@ html, body, #game-root {
 body[data-era="2bit-mono"] #stage-2d,
 body[data-era="8bit-bw"] #stage-2d,
 body[data-era="8bit-color"] #stage-2d,
-body[data-era="16bit-scumm"] #stage-2d {
+body[data-era="16bit-scumm"] #stage-2d,
+body[data-era="svga-painterly"] #stage-2d {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* ============================================================================
+ * ERA-NATIVE HARDWARE UI ISOLATION (SSOT_1 / SSOT_3 / SSOT_4)
+ * In Era 0 (CGA), Era 1 (DMG), and Era 2 (EGA), xikhar/pixelcore renders ALL
+ * room titles, lucidity pips, portraits, and 1-bit Korean dialogue NATIVELY
+ * inside its WebGL2 UiBatch! Hide modern glassmorphic HTML chrome so each era
+ * looks 100% authentic to its hardware generation.
+ * ============================================================================ */
+body[data-era="2bit-mono"] .room-toast,
+body[data-era="8bit-bw"] .room-toast,
+body[data-era="8bit-color"] .room-toast,
+body[data-era="2bit-mono"] .lucidity-pips,
+body[data-era="8bit-bw"] .lucidity-pips,
+body[data-era="8bit-color"] .lucidity-pips,
+body[data-era="2bit-mono"] .speech-bubble,
+body[data-era="8bit-bw"] .speech-bubble,
+body[data-era="8bit-color"] .speech-bubble {
+  display: none !important;
+}
+
+body[data-era="2bit-mono"] .corner-controls {
+  top: auto;
+  bottom: 14px;
+  right: 16px;
+  gap: 6px;
+}
+body[data-era="2bit-mono"] .icon-pill,
+body[data-era="2bit-mono"] .edge-exit-btn,
+body[data-era="2bit-mono"] .cursor-tag {
+  border-radius: 0;
+  backdrop-filter: none;
+  background: #000000;
+  color: #55ffff;
+  border: 2px solid #ff55ff;
+  box-shadow: none;
+}
+body[data-era="2bit-mono"] .icon-pill:hover,
+body[data-era="2bit-mono"] .edge-exit-btn:hover {
+  background: #55ffff;
+  color: #000000;
+  border-color: #ffffff;
+}
+
+body[data-era="8bit-bw"] .corner-controls {
+  top: 6px;
+  right: 12px;
+  gap: 4px;
+}
+body[data-era="8bit-bw"] .icon-pill,
+body[data-era="8bit-bw"] .edge-exit-btn,
+body[data-era="8bit-bw"] .cursor-tag {
+  border-radius: 0;
+  backdrop-filter: none;
+  background: #9bbc0f;
+  color: #0f380f;
+  border: 2px solid #0f380f;
+  box-shadow: none;
+}
+body[data-era="8bit-bw"] .icon-pill:hover,
+body[data-era="8bit-bw"] .edge-exit-btn:hover {
+  background: #0f380f;
+  color: #9bbc0f;
+}
+
+body[data-era="8bit-color"] .icon-pill,
+body[data-era="8bit-color"] .edge-exit-btn,
+body[data-era="8bit-color"] .cursor-tag,
+body[data-era="8bit-color"] .satchel-fab {
+  border-radius: 0;
+  backdrop-filter: none;
+  background: #1d4e89;
+  color: #f7df68;
+  border: 2px solid #f7df68;
+  box-shadow: 3px 3px 0 #0d0e15;
+}
+body[data-era="8bit-color"] .satchel-count {
+  border-radius: 0;
+  background: #f7df68;
+  color: #0d0e15;
+}
+body[data-era="8bit-color"] .icon-pill:hover,
+body[data-era="8bit-color"] .edge-exit-btn:hover {
+  background: #f7df68;
+  color: #0d0e15;
+}
+
+/* ERA 3 (1993 VGA 16-bit LucasArts SCUMM): Crisp beveled steel-slate pixel-sharp HUD (ZERO modern glassmorphism!) */
+body[data-era="16bit-scumm"] .room-toast {
+  border-left: none;
+  background: #141a2b;
+  border: 2px solid #d4b260;
+  box-shadow: inset 0 0 0 2px #090c14, 3px 3px 0 #090c14;
+  padding: 6px 12px;
+}
+body[data-era="16bit-scumm"] .room-toast-title {
+  font-family: 'Space Mono', 'Pretendard', monospace;
+  font-size: 16px;
+  color: #f4d67c;
+  text-shadow: 2px 2px 0 #090c14;
+}
+body[data-era="16bit-scumm"] .lucidity-pips,
+body[data-era="16bit-scumm"] .icon-pill,
+body[data-era="16bit-scumm"] .edge-exit-btn,
+body[data-era="16bit-scumm"] .satchel-fab,
+body[data-era="16bit-scumm"] .speech-bubble {
+  border-radius: 0;
+  backdrop-filter: none;
+  background: #141a2b;
+  border: 2px solid #d4b260;
+  box-shadow: 3px 3px 0 #090c14;
+}
+body[data-era="16bit-scumm"] .lucidity-pip,
+body[data-era="16bit-scumm"] .satchel-count {
+  border-radius: 0;
+}
+
+/* ERA 4 (1997 SVGA Illustrated Adventure): Ornate warm mahogany & antique brass filigree chrome! */
+body[data-era="svga-painterly"] .room-toast {
+  border-left: 4px double #e2b45a;
+  border-top: 1px solid #c6923c;
+  border-bottom: 1px solid #c6923c;
+  background: linear-gradient(90deg, #241914 0%, rgba(36, 25, 20, 0.85) 85%, transparent 100%);
+  padding: 8px 18px;
+}
+body[data-era="svga-painterly"] .room-toast-title {
+  font-family: 'Noto Serif KR', serif;
+  color: #fce8b2;
+  letter-spacing: 0.03em;
+}
+body[data-era="svga-painterly"] .lucidity-pips,
+body[data-era="svga-painterly"] .icon-pill,
+body[data-era="svga-painterly"] .edge-exit-btn,
+body[data-era="svga-painterly"] .satchel-fab {
+  border-radius: 4px;
+  backdrop-filter: none;
+  background: #241914;
+  border: 2px solid #d2a048;
+  color: #fce8b2;
+  box-shadow: inset 0 0 0 1px #6a4a1c, 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+body[data-era="svga-painterly"] .speech-bubble {
+  border-radius: 6px;
+  background: #241914;
+  border: 2px solid #d8aa54;
+  color: #fdf4df;
+  box-shadow: inset 0 0 0 1px #6a4a1c, 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+/* Era-Native Pixel Dialogue Controls & Choices (Era 0-4) */
+.era-dialogue-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 2.5dvh;
+  transform: translateX(-50%);
+  width: min(92vw, 980px);
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+.era-dlg-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #0d1220;
+  border: 2px solid #e8c462;
+}
+.era-dlg-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  pointer-events: auto;
+}
+.era-dlg-hint {
+  font-family: 'Space Mono', 'Pretendard', monospace;
+  font-size: 12px;
+  padding: 4px 10px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #e8c462;
+  border: 1px solid #e8c462;
+}
+.era-dlg-btn,
+.era-dlg-choices .dlg-choice-btn {
+  border-radius: 0;
+  font-family: 'Pretendard', 'Space Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 14px;
+  background: #101420;
+  color: #f8f6ec;
+  border: 2px solid #e8c462;
+  cursor: pointer;
+}
+.era-dlg-btn:hover,
+.era-dlg-choices .dlg-choice-btn:hover {
+  background: #e8c462;
+  color: #101420;
+}
+body[data-era="2bit-mono"] .era-dlg-choices,
+body[data-era="2bit-mono"] .era-dlg-btn,
+body[data-era="2bit-mono"] .era-dlg-choices .dlg-choice-btn,
+body[data-era="2bit-mono"] .era-dlg-hint {
+  background: #000000;
+  color: #55ffff;
+  border: 2px solid #ff55ff;
+}
+body[data-era="2bit-mono"] .era-dlg-btn:hover,
+body[data-era="2bit-mono"] .era-dlg-choices .dlg-choice-btn:hover {
+  background: #55ffff;
+  color: #000000;
+  border-color: #ffffff;
+}
+body[data-era="8bit-bw"] .era-dlg-choices,
+body[data-era="8bit-bw"] .era-dlg-btn,
+body[data-era="8bit-bw"] .era-dlg-choices .dlg-choice-btn,
+body[data-era="8bit-bw"] .era-dlg-hint {
+  background: #9bbc0f;
+  color: #0f380f;
+  border: 2px solid #0f380f;
+}
+body[data-era="8bit-bw"] .era-dlg-btn:hover,
+body[data-era="8bit-bw"] .era-dlg-choices .dlg-choice-btn:hover {
+  background: #0f380f;
+  color: #9bbc0f;
+}
+body[data-era="8bit-color"] .era-dlg-choices,
+body[data-era="8bit-color"] .era-dlg-btn,
+body[data-era="8bit-color"] .era-dlg-choices .dlg-choice-btn,
+body[data-era="8bit-color"] .era-dlg-hint {
+  background: #1d4e89;
+  color: #f4f2e6;
+  border: 2px solid #f7df68;
+}
+body[data-era="8bit-color"] .era-dlg-btn:hover,
+body[data-era="8bit-color"] .era-dlg-choices .dlg-choice-btn:hover {
+  background: #f7df68;
+  color: #0d0e15;
 }
 
 /* 2. Screen Transitions (Logos Pill Trip / Era Flash) */
@@ -96,11 +339,9 @@ body[data-era="16bit-scumm"] #stage-2d {
   pointer-events: none;
   z-index: 10;
 }
-.hotspot-layer, .exit-layer, .bubble-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+.hotspot-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.bubble-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.exit-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 
 /* Transparent spatial hit targets for accessibility & direct click + subtle hover glow */
 .world-hit {
@@ -322,16 +563,20 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
 }
 
 .icon-pill {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(8, 11, 18, 0.58);
+  min-width: 44px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(8, 11, 18, 0.72);
   backdrop-filter: blur(8px);
   color: #f6f1e4;
-  font-size: 16px;
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   cursor: pointer;
-  display: grid;
+  display: inline-grid;
   place-items: center;
   transition: background 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
 }
@@ -347,25 +592,29 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
   right: 22px;
   bottom: 22px;
   z-index: 25;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
   border: 2px solid rgba(255, 217, 125, 0.75);
-  background: rgba(14, 18, 28, 0.84);
+  background: rgba(14, 18, 28, 0.88);
   backdrop-filter: blur(8px);
   color: #fff;
   cursor: pointer;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   transition: transform 0.2s ease, border-color 0.2s ease;
 }
-.satchel-fab:hover { transform: scale(1.08); border-color: #ffe899; }
-.satchel-icon { font-size: 24px; }
+.satchel-fab:hover { transform: scale(1.06); border-color: #ffe899; }
+.satchel-icon {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
 .satchel-count {
-  position: absolute;
-  top: -4px;
-  right: -4px;
+  position: static;
   min-width: 22px;
   height: 22px;
   border-radius: 999px;
@@ -373,9 +622,9 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
   color: #111;
   font-size: 12px;
   font-weight: 800;
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  padding: 0 5px;
+  padding: 0 6px;
 }
 
 .satchel-drawer {
@@ -468,8 +717,26 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
   flex: 0 0 70dvh;
   overflow: hidden;
   pointer-events: none;
+  background:
+    radial-gradient(circle at 22% 38%, rgba(255, 198, 108, 0.22) 0%, rgba(255, 198, 108, 0) 36%),
+    radial-gradient(circle at 78% 36%, rgba(114, 178, 255, 0.20) 0%, rgba(114, 178, 255, 0) 38%),
+    linear-gradient(180deg, #0c1226 0%, #17203a 58%, #0e111b 100%);
+}
+.noir-rain-bg {
+  position: absolute;
+  inset: 0;
+  opacity: 0.24;
+  background-image: repeating-linear-gradient(
+    -76deg,
+    transparent 0px,
+    transparent 26px,
+    rgba(190, 220, 255, 0.35) 26px,
+    rgba(190, 220, 255, 0.35) 27px
+  );
 }
 .portrait-3d-canvas {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   display: block;
@@ -628,17 +895,17 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
   white-space: nowrap;
 }
 
-/* 7. ULTIMA II / III 2-BIT 320x200 ANIMATED TITLE SCREEN */
+/* 7. ULTIMA III 1983 DOS CGA 320x200 4-COLOR ANIMATED TITLE SCREEN */
 .title-screen {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: #060708;
+  background: #000000;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding-bottom: clamp(22px, 5vh, 52px);
+  padding-bottom: 4.5dvh;
 }
 .ultima-title-canvas {
   position: absolute;
@@ -654,43 +921,37 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding: 0 16px;
+  align-items: center;
+  gap: 14px;
+  min-height: 7.5dvh;
+  padding: 0 24px;
 }
 .ultima-btn {
-  font-family: 'Pretendard', 'Space Mono', monospace;
-  font-size: 15px;
-  font-weight: 700;
-  padding: 11px 22px;
-  background: #090b0d;
-  color: #eef3f7;
-  border: 2px solid #9aa2aa;
-  box-shadow: 4px 4px 0 #000;
+  font-family: 'Space Mono', 'Pretendard', monospace;
+  font-size: clamp(14px, 1.55vw, 18px);
+  font-weight: 800;
+  padding: 9px 22px;
+  border-radius: 0;
+  background: #000000;
+  color: #55ffff;
+  border: 2px solid #ff55ff;
+  box-shadow: none;
   cursor: pointer;
-  letter-spacing: 0.02em;
-  transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+  letter-spacing: 0.04em;
+  transition: background 0.1s steps(1), color 0.1s steps(1);
 }
 .ultima-btn.primary {
-  background: #eef3f7;
-  color: #090b0d;
-  border-color: #eef3f7;
+  background: #55ffff;
+  color: #000000;
+  border-color: #ffffff;
 }
 .ultima-btn:hover {
-  background: #eef3f7;
-  color: #090b0d;
-  border-color: #ffffff;
-  transform: translate(-1px, -1px);
+  background: #ffffff;
+  color: #000000;
+  border-color: #55ffff;
 }
 .title-credit {
-  position: relative;
-  z-index: 2;
-  font-family: 'Space Mono', monospace;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: #9aa2aa;
-  background: rgba(9, 11, 13, 0.78);
-  padding: 4px 12px;
+  display: none;
 }
 
 /* 8. Modals (Ceremony / Non-Spoiler ESC Menu / End) */
@@ -849,6 +1110,84 @@ body[data-era="8bit-bw"] .bubble-speaker { color: #d6e8c6; }
   border-color: #ffe398;
 }
 .steam-btn:hover { filter: brightness(1.08); }
+
+/* Responsive Portrait Mobile Companion Deck (hidden on desktop; fills bottom half cleanly on phones!) */
+.mobile-deck {
+  display: none;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .room-toast,
+  .speech-bubble {
+    display: none !important;
+  }
+  .satchel-fab {
+    bottom: 10px;
+    left: 14px;
+    right: auto;
+    height: 36px;
+    padding: 0 10px;
+  }
+  #stage-2d,
+  .ultima-title-canvas {
+    height: 46dvh;
+    top: 4dvh;
+    bottom: auto;
+    object-fit: contain;
+    background: #000000;
+  }
+  .mobile-deck {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 48dvh;
+    z-index: 22;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 16px 56px;
+    background: #070910;
+    border-top: 2px solid #55ffff;
+    color: #ffffff;
+  }
+  body[data-era="2bit-mono"] .mobile-deck { background: #000000; border-top: 3px solid #ff55ff; color: #55ffff; }
+  body[data-era="8bit-bw"] .mobile-deck { background: #9bbc0f; border-top: 3px solid #0f380f; color: #0f380f; }
+  body[data-era="8bit-color"] .mobile-deck { background: #1d4e89; border-top: 3px solid #f7df68; color: #f4f2e6; }
+  .mobile-deck-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: 'Space Mono', 'Pretendard', monospace;
+    font-size: 14px;
+    font-weight: 800;
+    padding-bottom: 8px;
+    border-bottom: 1px solid currentColor;
+  }
+  .mobile-caption {
+    font-size: 15px;
+    line-height: 1.55;
+    font-weight: 600;
+    margin: 10px 0;
+    word-break: keep-all;
+  }
+  .mobile-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .mobile-act-btn {
+    padding: 11px 10px;
+    font-family: 'Pretendard', 'Space Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    border: 2px solid currentColor;
+    cursor: pointer;
+  }
+}
 
 @media (max-width: 760px) {
   .room-toast {

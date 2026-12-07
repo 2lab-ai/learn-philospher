@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// Comprehensive Full-Screen Visual & Interactive Playwright QA for Aporia Detectives v2.0
+// Comprehensive Full-Screen Visual, Era-Physics & Interactive Playwright QA for Aporia Detectives v3.0
+// Verifies: 1983 Ultima III 4-color CGA Title, Commercial Sam & Max 3D Cast Intro (70/30),
+// xikhar/pixelcore native multi-era progression (CGA -> DMG -> EGA -> VGA -> SVGA),
+// Walkable 3D Modern Philosophy Cafe + 3D Philosopher Portraits, soma-voice sync, and Mobile!
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -8,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GAME_DIR = path.join(ROOT, 'game');
-const OUT_DIR = process.env.QA_SHOT_DIR || path.join(ROOT, '.cache', 'qa-v2');
+const OUT_DIR = process.env.QA_SHOT_DIR || path.join(ROOT, '.cache', 'qa-v3');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const require = createRequire(import.meta.url);
@@ -50,13 +53,20 @@ function startServer() {
   });
 }
 
+function saveDataUrl(dataUrl, destPath) {
+  if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,')) {
+    throw new Error(`Invalid PNG dataURL for ${destPath}`);
+  }
+  fs.writeFileSync(destPath, Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64'));
+}
+
 (async () => {
   const { srv, port } = await startServer();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const browser = await chromium.launch({
-    headless: true,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
-  });
+  const glArgs = process.platform === 'darwin'
+    ? ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist']
+    : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'];
+  const browser = await chromium.launch({ headless: true, args: glArgs });
 
   const errors = [];
   const failedReqs = [];
@@ -67,24 +77,26 @@ function startServer() {
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('response', (r) => { if (r.status() >= 400) failedReqs.push(`${r.status()} ${r.url()}`); });
 
-    // 1. Ultima II/III 320x200 2-bit Title Screen
+    // 1. 1983 Exodus: Ultima III 320x200 4-Color CGA Title Screen
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 20000 });
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(OUT_DIR, '01-title-ultima.png') });
+    saveDataUrl(
+      await page.evaluate(() => window.__APORIA_TITLE_CAPTURE__()),
+      path.join(OUT_DIR, 'native-title-cga-1x.png')
+    );
 
-    // Verify ZERO spoilers on Title Screen!
     const titleText = await page.locator('#title-screen').innerText();
     if (/3D|SVGA|16비트|모던 데모/.test(titleText)) {
       throw new Error(`Spoiler leaked on title screen: ${titleText}`);
     }
 
-    // 2. Protagonist Intro (Top-70% 3D Blender Portraits + Bottom-30% Karaoke soma-voice!)
+    // 2. Protagonist Cast Intro (Commercial Sam & Max 3D Top-70% Portraits + Bottom-30% Karaoke soma-voice!)
     await page.click('#btn-cast-intro');
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(1500);
     await page.screenshot({ path: path.join(OUT_DIR, '02-protagonist-intro-3d.png') });
 
-    // Verify 70/30 layout ratio & non-empty 3D portrait canvas!
     const dlgMetrics = await page.evaluate(() => {
       const stage = document.querySelector('.portrait-stage-70').getBoundingClientRect();
       const box = document.querySelector('.dialogue-box-30').getBoundingClientRect();
@@ -96,22 +108,25 @@ function startServer() {
       };
     });
 
-    // Test heard-line skip: mark intro lines heard via localStorage, click skip -> immediately enters 2-bit Office!
+    // Mark heard lines & reload cleanly
     await page.evaluate(() => {
       localStorage.setItem('aporia_heard_lines_v2', JSON.stringify(['intro_narrator', 'intro_gyeonyu', 'intro_apo']));
     });
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(() => window.__GA_READY__ === true, { timeout: 20000 });
 
-    // 3. Click New Game -> 2-bit 320x200 Detective Office!
+    // 3. Era 0: 1983 DOS CGA 4-Color Ultima III 3-Panel Detective Office!
     await page.click('#btn-new-game');
-    await page.waitForTimeout(600);
-    // Test Sam & Max click-to-walk on office floor!
-    await page.mouse.click(960, 740);
-    await page.waitForTimeout(750);
-    await page.screenshot({ path: path.join(OUT_DIR, '03-office-2bit-walk.png') });
+    await page.waitForTimeout(650);
+    // Test Sam & Max click-to-walk on office floor inside left viewport!
+    await page.mouse.click(540, 560);
+    await page.waitForTimeout(650);
+    await page.screenshot({ path: path.join(OUT_DIR, '03-office-2bit-cga.png') });
+    saveDataUrl(
+      await page.evaluate(() => window.__APORIA_CAPTURE_NATIVE__()),
+      path.join(OUT_DIR, 'native-office-cga-1x.png')
+    );
 
-    // Verify full-screen edge-to-edge canvas with zero scrollbars
     const fsMetrics = await page.evaluate(() => {
       const c = document.getElementById('stage-2d').getBoundingClientRect();
       return {
@@ -122,99 +137,104 @@ function startServer() {
       };
     });
 
-    // 4. Click Logos Pill -> wait for warp FX to settle -> capture 3D Portrait Dialogue!
+    // 4. Take Logos Pill -> Era 1 (1989 Game Boy DMG 4-Shade) Miletus Harbor!
     await page.locator('[data-ga-action="take-logos-pill"]').click();
-    await page.waitForFunction(() => !document.getElementById('portrait-dialogue').classList.contains('hidden'), { timeout: 10000 });
-    await page.waitForTimeout(1600);
-    await page.screenshot({ path: path.join(OUT_DIR, '04-pill-dialogue-70pct-3d.png') });
-
-    // Verify we landed in Miletus Harbor (8bit-bw)!
+    await page.waitForFunction(() => !document.getElementById('era-dialogue-bar').classList.contains('hidden'), { timeout: 10000 });
+    await page.waitForTimeout(1200);
     const afterPillState = await page.evaluate(() => window.__GA__.state());
 
-    // Dismiss pill dialogue by clicking skip after marking heard (cleanly verifying heard-skip!)
-    await page.evaluate(() => {
-      const cur = JSON.parse(localStorage.getItem('aporia_heard_lines_v2') || '[]');
-      localStorage.setItem('aporia_heard_lines_v2', JSON.stringify([...cur, 'pro_apo_warn', 'pro_gyeonyu_pill', 'pro_apo_trip', 'pro_gyeonyu_wake']));
-    });
-    // Reloading isn't needed — step cleanly through Miletus Harbor & capture 8bit-bw harbor shot
+    // Capture Era 1 DMG Miletus Harbor with active pixel dialogue!
+    await page.screenshot({ path: path.join(OUT_DIR, '04-miletus-8bit-dmg-dlg.png') });
+    saveDataUrl(
+      await page.evaluate(() => window.__APORIA_CAPTURE_NATIVE__()),
+      path.join(OUT_DIR, 'native-miletus-dmg-1x.png')
+    );
+
+    // Inspect sea/steam/ice & talk to Thales in Era 1 DMG
     await page.evaluate(() => {
       window.__GA__.step('inspect-sea');
-    });
-    // Close portrait dialogue so we see clean 8bit-bw Miletus Harbor with in-world speech bubble!
-    await page.evaluate(() => {
-      document.getElementById('portrait-dialogue').classList.add('hidden');
-    });
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: path.join(OUT_DIR, '05-miletus-8bit-bw.png') });
-
-    // 5. Inspect remaining Miletus clues and click Thales -> HUGE 3D Gyeon-yu vs 3D Thales Portrait + Choices!
-    await page.evaluate(() => {
       window.__GA__.step('inspect-steam');
       window.__GA__.step('inspect-ice');
     });
-    await page.waitForTimeout(300);
-    await page.locator('[data-ga-action="talk-thales"]').click();
-    await page.waitForFunction(() => !document.getElementById('portrait-dialogue').classList.contains('hidden'), { timeout: 10000 });
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: path.join(OUT_DIR, '06-thales-70pct-3d.png') });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(OUT_DIR, '05-miletus-8bit-dmg-clean.png') });
 
-    // 6. Evolve to 8-bit Color -> Walk Non-Linearly to Ephesus -> Agora -> Cave -> Lyceum -> 16-bit VGA!
+    // 5. Solve Thales & unlock Era 2 (1988 EGA 16-Color) -> Travel to Ephesus & Elea!
     await page.evaluate(() => {
-      document.getElementById('portrait-dialogue').classList.add('hidden');
+      for (const a of ['propose-arche-water', 'open-chest-color', 'move-to-ephesus']) {
+        window.__GA__.step(a);
+      }
+    });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(OUT_DIR, '06-ephesus-8bit-ega.png') });
+    saveDataUrl(
+      await page.evaluate(() => window.__APORIA_CAPTURE_NATIVE__()),
+      path.join(OUT_DIR, 'native-ephesus-ega-1x.png')
+    );
+
+    // 6. Evolve to Era 3 (1993 LucasArts VGA 256-Color) -> Plato's Cave!
+    await page.evaluate(() => {
       for (const a of [
-        'propose-arche-water', 'open-chest-color',
-        'move-to-ephesus', 'move-to-agora', 'move-to-cave',
+        'move-to-agora', 'move-to-cave',
         'turn-prisoner-head', 'inspect-cave-fire', 'ascend-to-sun-idea',
         'move-to-agora', 'move-to-lyceum', 'identify-final-cause', 'balance-golden-mean',
-        'open-chest-16bit', 'move-to-agora',
+        'open-chest-16bit', 'move-to-agora', 'move-to-cave',
       ]) {
         window.__GA__.step(a);
       }
     });
     await page.waitForTimeout(700);
-    await page.screenshot({ path: path.join(OUT_DIR, '07-agora-16bit-nonlinear.png') });
+    await page.screenshot({ path: path.join(OUT_DIR, '07-cave-16bit-vga.png') });
+    saveDataUrl(
+      await page.evaluate(() => window.__APORIA_CAPTURE_NATIVE__()),
+      path.join(OUT_DIR, 'native-cave-vga-1x.png')
+    );
 
-    // 7. Complete Ancient -> SVGA Painterly -> Part 2 Study!
+    // 7. Complete Ancient -> Evolve to Era 4 (1997 SVGA 640x360 Lit Pixel) -> Kant's Clocktower!
     await page.evaluate(() => {
       for (const a of [
-        'inspect-delphi-pillar', 'talk-socrates', 'apply-elenchus-gorgias',
+        'move-to-agora', 'inspect-delphi-pillar', 'talk-socrates', 'apply-elenchus-gorgias',
         'move-to-ephesus', 'inspect-heraclitus-river', 'inspect-parmenides-sphere', 'resolve-ferryman-dialectic',
         'open-chest-svga',
-      ]) {
-        window.__GA__.step(a);
-      }
-    });
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: path.join(OUT_DIR, '08-study-svga.png') });
-
-    // 8. Complete Part 2 -> Real-Time 3D WebGL Modern Philosophy Cafe!
-    await page.evaluate(() => {
-      for (const a of [
         'apply-ockham-razor', 'toggle-doubt-lens', 'assert-cogito',
-        'move-to-kant', 'wear-kant-spectacles', 'apply-categorical-imperative',
-        'open-chest-3d',
+        'move-to-kant',
       ]) {
         window.__GA__.step(a);
       }
     });
-    await page.waitForTimeout(1600);
-    // Test 3D floor click-to-walk!
+    await page.waitForTimeout(750);
+    await page.screenshot({ path: path.join(OUT_DIR, '08-clocktower-svga.png') });
+
+    // 8. Complete Kant -> Evolve to Era 5 (Real-Time 3D WebGL Modern Philosophy Cafe)!
+    await page.evaluate(() => {
+      for (const a of ['wear-kant-spectacles', 'apply-categorical-imperative', 'open-chest-3d']) {
+        window.__GA__.step(a);
+      }
+    });
+    await page.waitForTimeout(1800);
     await page.mouse.click(560, 620);
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(OUT_DIR, '09-modern-cafe-3d.png') });
+
+    // 9. Click Nietzsche in 3D Modern Cafe -> Commercial 3D Gyeon-yu vs 3D Nietzsche Top-70% Portrait Dialogue!
+    await page.locator('[data-ga-action="explore-3d-nietzsche"]').click({ force: true });
+    await page.waitForFunction(() => !document.getElementById('portrait-dialogue').classList.contains('hidden'), { timeout: 10000 });
+    await page.waitForTimeout(1400);
+    await page.screenshot({ path: path.join(OUT_DIR, '10-nietzsche-3d-portrait.png') });
 
     const final3dState = await page.evaluate(() => window.__GA__.state());
 
-    // 9. Phone 390x844 Full-Screen Check
+    // 10. Phone 390x844 Full-Screen Check
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
     phone.on('console', (m) => { if (m.type() === 'error') errors.push(`phone console.error: ${m.text()}`); });
     phone.on('pageerror', (e) => errors.push(`phone pageerror: ${e.message}`));
+    phone.on('response', (r) => { if (r.status() >= 400) failedReqs.push(`phone ${r.status()} ${r.url()}`); });
     await phone.goto(baseUrl, { waitUntil: 'networkidle' });
     await phone.waitForFunction(() => window.__GA_READY__ === true, { timeout: 20000 });
     await phone.click('#btn-new-game');
     await phone.waitForTimeout(600);
     const phoneOverflow = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    await phone.screenshot({ path: path.join(OUT_DIR, '10-mobile-office.png') });
+    await phone.screenshot({ path: path.join(OUT_DIR, '11-mobile-office.png') });
     await phone.close();
 
     console.log(JSON.stringify({
@@ -241,7 +261,7 @@ function startServer() {
     if (final3dState.era !== '3d-webgl' || final3dState.scene_id !== 'modern-cafe-3d') {
       throw new Error(`Did not reach 3D modern cafe: ${JSON.stringify(final3dState)}`);
     }
-    console.log('ALL FULLSCREEN + BLENDER 3D + SOMA-VOICE + NONLINEAR QA CHECKS PASSED!');
+    console.log('ALL v3.0 PIXELCORE + COMMERCIAL 3D + SOMA-VOICE + NONLINEAR QA CHECKS PASSED!');
   } finally {
     await browser.close();
     srv.close();

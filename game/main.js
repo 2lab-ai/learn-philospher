@@ -1,22 +1,22 @@
-// Master Orchestrator for Aporia Detectives: Evolution of Philosophy (v2.0 Steam Edition)
-// Connects: Rust->WASM engine + Rust apply_era_filter + Game-Anything __GA__ lockstep kernel
-// + Ultima II/III 320x200 Title + Sam & Max Click-to-Walk Stage2D + Live 3D Blender Portrait Stage (70%/30%)
-// + soma-voice Karaoke Sync + Walkable 3D WebGL Modern Cafe!
+// Master Orchestrator for Aporia Detectives: Evolution of Philosophy (v3.0 — xikhar/pixelcore + Sam & Max 3D)
+// Connects: Rust->WASM engine + Game-Anything __GA__ lockstep kernel + Ultima III 1983 4-color CGA Title
+// + xikhar/pixelcore WebGL2 multi-era 2D stages (CGA -> DMG -> EGA -> VGA -> SVGA) with 1-bit Zero-AA Korean UI
+// + Commercial Sam & Max 3D Portrait Stage (70%/30%) + soma-voice Karaoke Sync + Walkable 3D WebGL Modern Cafe!
 
-import initWasm, { WasmGame, apply_era_filter } from './pkg/philosopher_wasm.js';
+import initWasm, { WasmGame } from './pkg/philosopher_wasm.js';
 import { AudioEngine } from './audio.js';
 import { UltimaTitleRenderer } from './title-ultima.js';
 import { Portrait3DStage } from './portrait3d.js';
-import { Stage2D } from './stage2d.js';
+import { PixelcoreStage2D } from './pixelcore-stage.js';
 import { World3D } from './world3d.js';
 
 const SAVE_KEY = 'aporia_save_v2';
 
 const VERB_META = {
-  walk: { icon: '👣', ko: '걷기', en: 'Walk' },
-  look: { icon: '👁', ko: '살펴보기', en: 'Look' },
-  talk: { icon: '💬', ko: '말걸기', en: 'Talk' },
-  apply: { icon: '✋', ko: '사용/적용', en: 'Use' },
+  walk: { icon: '>', ko: '걷기', en: 'Walk' },
+  look: { icon: '?', ko: '살펴보기', en: 'Look' },
+  talk: { icon: '"', ko: '말걸기', en: 'Talk' },
+  apply: { icon: '+', ko: '사용/적용', en: 'Use' },
 };
 
 const INTRO_CAST_DIALOGUE = {
@@ -85,6 +85,11 @@ const el = {
   cursorTag: document.getElementById('cursor-tag'),
   cursorVerb: document.getElementById('cursor-verb'),
   cursorLabel: document.getElementById('cursor-label'),
+  mobileDeck: document.getElementById('mobile-deck'),
+  mobileRoomTitle: document.getElementById('mobile-room-title'),
+  mobileLucidity: document.getElementById('mobile-lucidity'),
+  mobileCaption: document.getElementById('mobile-caption'),
+  mobileActions: document.getElementById('mobile-actions'),
   portraitDlg: document.getElementById('portrait-dialogue'),
   portraitCanvas: document.getElementById('portrait-3d-canvas'),
   dlgSpeakerName: document.getElementById('dlg-speaker-name'),
@@ -95,6 +100,10 @@ const el = {
   dlgChoices: document.getElementById('dlg-choices'),
   dlgVoiceBar: document.getElementById('dlg-voice-bar'),
   dlgHint: document.getElementById('dlg-hint'),
+  eraDlgBar: document.getElementById('era-dialogue-bar'),
+  eraDlgChoices: document.getElementById('era-dlg-choices'),
+  eraDlgHint: document.getElementById('era-dlg-hint'),
+  eraDlgNext: document.getElementById('era-dlg-next'),
   titleScreen: document.getElementById('title-screen'),
   ultimaCanvas: document.getElementById('ultima-title-canvas'),
   btnNewGame: document.getElementById('btn-new-game'),
@@ -136,10 +145,12 @@ let roomToastTimer = null;
 let activeBubble = null;
 let bubbleTimer = null;
 let hoveredLabel = '';
+let hoveredActionId = null;
 let activeMenuTab = 'map';
 
-// Important 3D Portrait + Karaoke Dialogue Queue State
+// Important Dialogue Queue State (mode: '3d' for Cast Intro & Era 5 3D; 'pixel' for Era 0-4 native pixelcore UiBatch!)
 let activePortraitDlg = null;
+let activeDlgMode = '3d';
 let activeLineIndex = 0;
 let activeTokenEls = [];
 let activeTokenMeta = [];
@@ -236,22 +247,37 @@ function positionActiveBubble() {
   bubbleEl.style.top = `${clampedY}px`;
 }
 
-// --- TOP 70% 3D BLENDER PORTRAIT STAGE + BOTTOM 30% KARAOKE SOMA-VOICE DIALOGUE ---
-async function openImportantDialogue(dlg, onDone = null) {
+// --- IMPORTANT DIALOGUE ROUTER: 3D SAM & MAX PORTRAIT STAGE (CAST INTRO / ERA 5) OR NATIVE PIXELCORE UI (ERA 0-4) ---
+async function openImportantDialogue(dlg, onDone = null, { force3D = false } = {}) {
   if (!dlg || !Array.isArray(dlg.lines) || dlg.lines.length === 0) {
     if (onDone) onDone();
     return;
   }
   showSpeechBubble(null);
+  el.exitLayer.classList.add('hidden');
   activePortraitDlg = dlg;
   activeLineIndex = 0;
   portraitDoneCallback = onDone;
-  el.dlgChoices.classList.add('hidden');
-  el.dlgChoices.innerHTML = '';
-  el.portraitDlg.classList.remove('hidden');
 
-  await portrait3d.setCast(dlg.left_char || 'gyeonyu', dlg.right_char || 'apo', 'left');
-  portrait3d.show(() => audio.getVoicePlayback().mouth);
+  const curEra = wasmGame ? getState().era : '3d-webgl';
+  activeDlgMode = (force3D || curEra === '3d-webgl') ? '3d' : 'pixel';
+
+  if (activeDlgMode === '3d') {
+    el.eraDlgBar.classList.add('hidden');
+    if (stage2d) stage2d.setHudState({ dialogue: null });
+    el.dlgChoices.classList.add('hidden');
+    el.dlgChoices.innerHTML = '';
+    el.portraitDlg.classList.remove('hidden');
+    await portrait3d.setCast(dlg.left_char || 'gyeonyu', dlg.right_char || 'apo', 'left');
+    portrait3d.show(() => audio.getVoicePlayback().mouth);
+  } else {
+    el.portraitDlg.classList.add('hidden');
+    portrait3d.hide();
+    el.eraDlgChoices.classList.add('hidden');
+    el.eraDlgChoices.innerHTML = '';
+    el.eraDlgBar.classList.remove('hidden');
+  }
+
   playPortraitLine(0);
 }
 
@@ -301,23 +327,46 @@ function playPortraitLine(idx) {
   }
   activeLineIndex = idx;
   currentLineFinished = false;
-  el.dlgChoices.classList.add('hidden');
-  el.dlgChoices.innerHTML = '';
-
-  el.dlgSpeakerName.textContent = t(line.speaker_ko, line.speaker_en);
-  el.dlgSpeakerTitle.textContent = t(line.title_ko, line.title_en);
-  portrait3d.setActiveSide(line.side || 'left');
 
   const voiceMeta = audio.getVoiceMeta(line.voice_id);
   const text = t(line.text_ko, line.text_en);
-  renderKaraokeTokens(text, voiceMeta);
-
   const alreadyHeard = audio.isHeard(line.voice_id);
-  el.dlgSyncBadge.textContent = voiceMeta ? `🎙 soma-voice · ${voiceMeta.voice}` : '🎙 voice';
-  el.dlgSkipBtn.classList.toggle('hidden', !alreadyHeard);
-  el.dlgHint.textContent = alreadyHeard
-    ? t('이미 들은 대사 — SPACE / 클릭으로 스킵 가능', 'Already heard — Click or Space to skip')
-    : t('음성과 자막이 실시간 동기화 중입니다...', 'Voice & karaoke subtitles playing in sync...');
+  const speakerName = t(line.speaker_ko, line.speaker_en);
+
+  if (activeDlgMode === '3d') {
+    el.dlgChoices.classList.add('hidden');
+    el.dlgChoices.innerHTML = '';
+    el.dlgSpeakerName.textContent = speakerName;
+    el.dlgSpeakerTitle.textContent = t(line.title_ko, line.title_en);
+    portrait3d.setActiveSide(line.side || 'left');
+    renderKaraokeTokens(text, voiceMeta);
+
+    el.dlgSyncBadge.textContent = t('음성 동기화', 'VOICE SYNC');
+    el.dlgSkipBtn.classList.toggle('hidden', !alreadyHeard);
+    el.dlgHint.textContent = alreadyHeard
+      ? t('이미 들은 대사 — SPACE / 클릭으로 스킵 가능', 'Already heard — Click or Space to skip')
+      : t('음성과 자막이 실시간 동기화 중입니다...', 'Voice & subtitles playing in sync...');
+  } else {
+    el.eraDlgChoices.classList.add('hidden');
+    el.eraDlgChoices.innerHTML = '';
+    el.eraDlgNext.classList.toggle('hidden', !alreadyHeard);
+    el.eraDlgNext.textContent = t('스킵 >>', 'Skip >>');
+    el.eraDlgHint.textContent = alreadyHeard
+      ? t('SPACE / 클릭 스킵', 'Space to skip')
+      : t('음성 재생 중...', 'Voice playing...');
+    if (stage2d) {
+      stage2d.setHudState({
+        dialogue: {
+          charId: line.speaker_id || activePortraitDlg.right_char || 'gyeonyu',
+          speakerName,
+          text,
+          karaokeProgress: 0,
+          talkAmp: 0,
+          heard: alreadyHeard,
+        },
+      });
+    }
+  }
 
   audio.playVoice(line.voice_id, () => {
     onCurrentLineFinished();
@@ -330,62 +379,96 @@ function onCurrentLineFinished() {
   const line = activePortraitDlg.lines[activeLineIndex];
   if (line && line.voice_id) audio.markHeard(line.voice_id);
 
-  // Fill all karaoke tokens cleanly to 100%
-  for (const span of activeTokenEls) {
-    span.classList.remove('active');
-    span.classList.add('done');
-    span.style.setProperty('--p', '100%');
-  }
-  el.dlgVoiceBar.style.width = '100%';
-
   const isLast = activeLineIndex >= activePortraitDlg.lines.length - 1;
   const hasChoices = isLast && activePortraitDlg.choices && activePortraitDlg.choices.length > 0;
-  if (hasChoices) {
-    el.dlgSkipBtn.classList.add('hidden');
-    el.dlgHint.textContent = t('아래에서 철학적 선택을 고르세요', 'Choose your philosophical response below');
-    el.dlgChoices.innerHTML = '';
-    for (const ch of activePortraitDlg.choices) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'dlg-choice-btn';
-      btn.dataset.gaAction = ch.action_id;
-      btn.textContent = t(ch.label_ko, ch.label_en);
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeImportantDialogue();
-        executeAction(ch.action_id);
-      });
-      el.dlgChoices.appendChild(btn);
+
+  if (activeDlgMode === '3d') {
+    for (const span of activeTokenEls) {
+      span.classList.remove('active');
+      span.classList.add('done');
+      span.style.setProperty('--p', '100%');
     }
-    el.dlgChoices.classList.remove('hidden');
+    el.dlgVoiceBar.style.width = '100%';
+    if (hasChoices) {
+      el.dlgSkipBtn.classList.add('hidden');
+      el.dlgHint.textContent = t('아래에서 철학적 선택을 고르세요', 'Choose your philosophical response below');
+      el.dlgChoices.innerHTML = '';
+      for (const ch of activePortraitDlg.choices) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dlg-choice-btn';
+        btn.dataset.gaAction = ch.action_id;
+        btn.textContent = t(ch.label_ko, ch.label_en);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeImportantDialogue();
+          executeAction(ch.action_id);
+        });
+        el.dlgChoices.appendChild(btn);
+      }
+      el.dlgChoices.classList.remove('hidden');
+    } else {
+      el.dlgSkipBtn.classList.remove('hidden');
+      el.dlgSkipBtn.textContent = isLast ? t('계속 ▶', 'Continue ▶') : t('다음 ▶', 'Next ▶');
+      el.dlgHint.textContent = t('클릭 또는 SPACE로 계속', 'Click or press Space to continue');
+    }
   } else {
-    el.dlgSkipBtn.classList.remove('hidden');
-    el.dlgSkipBtn.textContent = isLast ? t('계속 ▶', 'Continue ▶') : t('다음 ▶', 'Next ▶');
-    el.dlgHint.textContent = t('클릭 또는 SPACE로 계속', 'Click or press Space to continue');
+    if (stage2d && stage2d.hudState.dialogue) {
+      stage2d.hudState.dialogue.karaokeProgress = 1;
+      stage2d.hudState.dialogue.talkAmp = 0;
+    }
+    if (hasChoices) {
+      el.eraDlgNext.classList.add('hidden');
+      el.eraDlgHint.textContent = t('철학적 선택을 고르세요', 'Choose your answer');
+      el.eraDlgChoices.innerHTML = '';
+      for (const ch of activePortraitDlg.choices) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dlg-choice-btn';
+        btn.dataset.gaAction = ch.action_id;
+        btn.textContent = t(ch.label_ko, ch.label_en);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeImportantDialogue();
+          executeAction(ch.action_id);
+        });
+        el.eraDlgChoices.appendChild(btn);
+      }
+      el.eraDlgChoices.classList.remove('hidden');
+    } else {
+      el.eraDlgNext.classList.remove('hidden');
+      el.eraDlgNext.textContent = isLast ? t('계속 ▶', 'Continue ▶') : t('다음 ▶', 'Next ▶');
+      el.eraDlgHint.textContent = t('SPACE / 클릭으로 계속', 'Click or Space to continue');
+    }
   }
 }
 
 function updateKaraokeSyncFrame() {
   if (!activePortraitDlg || currentLineFinished) return;
   const pb = audio.getVoicePlayback();
-  el.dlgVoiceBar.style.width = `${(pb.progress * 100).toFixed(1)}%`;
 
-  for (let i = 0; i < activeTokenEls.length; i++) {
-    const span = activeTokenEls[i];
-    const tok = activeTokenMeta[i];
-    if (pb.time >= tok.e) {
-      span.classList.remove('active');
-      span.classList.add('done');
-      span.style.setProperty('--p', '100%');
-    } else if (pb.time >= tok.s) {
-      const p = ((pb.time - tok.s) / Math.max(0.02, tok.e - tok.s)) * 100;
-      span.classList.add('active');
-      span.classList.remove('done');
-      span.style.setProperty('--p', `${Math.min(100, Math.max(0, p)).toFixed(1)}%`);
-    } else {
-      span.classList.remove('active', 'done');
-      span.style.setProperty('--p', '0%');
+  if (activeDlgMode === '3d') {
+    el.dlgVoiceBar.style.width = `${(pb.progress * 100).toFixed(1)}%`;
+    for (let i = 0; i < activeTokenEls.length; i++) {
+      const span = activeTokenEls[i];
+      const tok = activeTokenMeta[i];
+      if (pb.time >= tok.e) {
+        span.classList.remove('active');
+        span.classList.add('done');
+        span.style.setProperty('--p', '100%');
+      } else if (pb.time >= tok.s) {
+        const p = ((pb.time - tok.s) / Math.max(0.02, tok.e - tok.s)) * 100;
+        span.classList.add('active');
+        span.classList.remove('done');
+        span.style.setProperty('--p', `${Math.min(100, Math.max(0, p)).toFixed(1)}%`);
+      } else {
+        span.classList.remove('active', 'done');
+        span.style.setProperty('--p', '0%');
+      }
     }
+  } else if (stage2d && stage2d.hudState.dialogue) {
+    stage2d.hudState.dialogue.karaokeProgress = pb.progress;
+    stage2d.hudState.dialogue.talkAmp = pb.mouth;
   }
 
   if (pb.finished) {
@@ -424,6 +507,9 @@ function closeImportantDialogue() {
   portrait3d.hide();
   activePortraitDlg = null;
   el.portraitDlg.classList.add('hidden');
+  el.eraDlgBar.classList.add('hidden');
+  el.exitLayer.classList.remove('hidden');
+  if (stage2d) stage2d.setHudState({ dialogue: null });
   if (wasmGame) wasmGame.dismiss_dialogue();
 }
 
@@ -511,13 +597,48 @@ function syncUI(st = getState(), prevState = null) {
     else world3d.updateExplored(st.modern_monuments);
   } else {
     world3d.deactivate();
-    stage2d.syncRoom(st.scene_id, st.era, st.duo_x, st.duo_y, st.lens_active);
+    stage2d.syncRoom(st.scene_id, st.era, st.duo_x, st.duo_y);
+    const meta = scenesMeta.find((s) => s.id === st.scene_id);
+    const lastLine = Array.isArray(st.dialogue) && st.dialogue.length > 0 ? st.dialogue[st.dialogue.length - 1] : null;
+    stage2d.setHudState({
+      roomTitle: meta ? t(meta.title_ko, meta.title_en) : st.scene_id,
+      roomSub: meta ? t(meta.subtitle_ko, meta.subtitle_en) : '',
+      lucidity: st.lucidity,
+      maxLucidity: st.max_lucidity,
+      verb: st.active_verb,
+      hoveredLabel,
+      logText: lastLine ? t(lastLine.text_ko, lastLine.text_en) : '',
+    });
   }
 
   // Show fading room title toast when entering a new room
   if (inGame && st.scene_id !== lastRoomId) {
     lastRoomId = st.scene_id;
     showRoomToast(st.scene_id);
+  }
+
+  // Keep responsive portrait mobile deck cleanly populated (zero dead void on phones!)
+  if (el.mobileDeck) {
+    el.mobileDeck.classList.toggle('hidden', !inGame);
+    const metaM = scenesMeta.find((s) => s.id === st.scene_id);
+    el.mobileRoomTitle.textContent = metaM ? t(metaM.title_ko, metaM.title_en) : st.scene_id;
+    el.mobileLucidity.textContent = `${t('이성', 'LUCIDITY')} ${st.lucidity}/${st.max_lucidity}`;
+    const lastLineM = Array.isArray(st.dialogue) && st.dialogue.length > 0 ? st.dialogue[st.dialogue.length - 1] : null;
+    el.mobileCaption.textContent = lastLineM ? t(lastLineM.text_ko, lastLineM.text_en) : t('화면을 터치해 이동하고 주변 단서를 조사하세요.', 'Tap to walk and inspect clues.');
+    el.mobileActions.innerHTML = '';
+    const legalM = getLegal().filter((a) => a.kind !== 'idle' && a.kind !== 'travel');
+    const seenH = new Set();
+    for (const a of legalM) {
+      if (seenH.has(a.hotspot_id)) continue;
+      seenH.add(a.hotspot_id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mobile-act-btn';
+      b.textContent = t(a.label_ko, a.label_en);
+      b.addEventListener('click', () => executeAction(a.id));
+      el.mobileActions.appendChild(b);
+      if (seenH.size >= 4) break;
+    }
   }
 
   rebuildWorldOverlays(st);
@@ -547,6 +668,8 @@ function rebuildWorldOverlays(st) {
   el.hotspotLayer.innerHTML = '';
   el.exitLayer.innerHTML = '';
   hoveredLabel = '';
+  hoveredActionId = null;
+  if (stage2d) stage2d.setHudState({ hoveredLabel: '' });
   updateCursorTagLabel();
   if (!inGame || st.status !== 'playing') return;
 
@@ -587,10 +710,14 @@ function rebuildWorldOverlays(st) {
 
     btn.addEventListener('pointerenter', () => {
       hoveredLabel = t(a.label_ko, a.label_en);
+      hoveredActionId = a.id;
+      if (stage2d) stage2d.setHudState({ hoveredLabel });
       updateCursorTagLabel();
     });
     btn.addEventListener('pointerleave', () => {
       hoveredLabel = '';
+      hoveredActionId = null;
+      if (stage2d) stage2d.setHudState({ hoveredLabel: '' });
       updateCursorTagLabel();
     });
     btn.addEventListener('click', (e) => {
@@ -665,11 +792,15 @@ function position2DOverlays() {
     btn.style.width = `${Math.max(48, nw * v.drawW)}px`;
     btn.style.height = `${Math.max(48, nh * v.drawH)}px`;
   }
+  let leftIdx = 0;
+  let rightIdx = 0;
   for (const btn of el.exitLayer.children) {
     const nx = Number(btn.dataset.x);
-    const ny = Number(btn.dataset.y);
-    const px = Math.max(82, Math.min(window.innerWidth - 82, v.drawX + nx * v.drawW));
-    const py = Math.max(66, Math.min(window.innerHeight - 48, v.drawY + ny * v.drawH));
+    const isLeft = nx < 0.5;
+    const slot = isLeft ? leftIdx++ : rightIdx++;
+    // Stagger multiple exits on the same side cleanly so they NEVER stack on top of each other or Apo!
+    const px = isLeft ? Math.max(76, v.drawX + 76) : Math.min(window.innerWidth - 76, v.drawX + v.drawW - 76);
+    const py = Math.round(v.drawY + v.drawH * Math.min(0.62, 0.30 + slot * 0.14));
     btn.style.left = `${px}px`;
     btn.style.top = `${py}px`;
   }
@@ -741,6 +872,15 @@ function setupStageInteractions() {
   el.dlgSkipBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     advanceOrSkipPortraitLine();
+  });
+  el.eraDlgNext.addEventListener('click', (e) => {
+    e.stopPropagation();
+    advanceOrSkipPortraitLine();
+  });
+  el.stage2d.addEventListener('click', () => {
+    if (activePortraitDlg && activeDlgMode === 'pixel') {
+      advanceOrSkipPortraitLine();
+    }
   });
 
   window.addEventListener('keydown', (e) => {
@@ -870,12 +1010,14 @@ function renderMenuTab(tab) {
     `;
     document.getElementById('set-lang-btn').addEventListener('click', () => {
       lang = lang === 'ko' ? 'en' : 'ko';
+      document.documentElement.lang = lang;
+      applyLocaleLabels();
       renderMenuTab('settings');
       syncUI();
     });
     document.getElementById('set-mute-btn').addEventListener('click', () => {
       audio.setMuted(!audio.muted);
-      el.btnSound.textContent = audio.muted ? '🔇' : '🔊';
+      el.btnSound.textContent = audio.muted ? 'MUTE' : 'SFX';
       renderMenuTab('settings');
     });
     document.getElementById('set-heard-reset').addEventListener('click', () => {
@@ -942,7 +1084,7 @@ function playOpeningCastIntro() {
   el.titleScreen.classList.add('hidden');
   openImportantDialogue(INTRO_CAST_DIALOGUE, () => {
     startNewGame();
-  });
+  }, { force3D: true });
 }
 
 // --- MAIN LOOP ---
@@ -954,8 +1096,8 @@ function startMainLoop() {
     if (inGame && wasmGame) {
       const st = getState();
       if (st.era !== '3d-webgl') {
-        stage2d.update(dt, audio);
-        stage2d.render(now / 1000);
+        stage2d.update(dt);
+        stage2d.render(st.scene_id, st.era, now / 1000, hoveredActionId, getLegal());
         position2DOverlays();
       }
       if (activeBubble) positionActiveBubble();
@@ -968,11 +1110,25 @@ function startMainLoop() {
   requestAnimationFrame(loop);
 }
 
+function applyLocaleLabels() {
+  document.documentElement.lang = lang;
+  el.btnNewGame.textContent = t('> 새 수사 시작', '> NEW INVESTIGATION');
+  el.btnContinue.textContent = t('< 이어하기', '< CONTINUE');
+  el.btnCastIntro.textContent = t('* 주인공 소개', '* MEET THE CAST');
+  el.btnTitleSettings.textContent = t('+ 설정', '+ SETTINGS');
+  el.btnCeremonyOk.textContent = t('계속 탐험하기 →', 'Continue Exploring →');
+  el.btnResume.textContent = t('수사 계속', 'Resume');
+  el.btnRestartGame.textContent = t('처음부터', 'Restart');
+}
+
 // --- BOOTSTRAP ---
 async function boot() {
   await Promise.all([initWasm(), audio.loadVoices()]);
 
   const params = new URLSearchParams(window.location.search);
+  const reqLang = (params.get('lang') || '').toLowerCase();
+  if (reqLang === 'en' || reqLang === 'ko') lang = reqLang;
+  applyLocaleLabels();
   const initialScenario = params.get('scenario') || 'full-evolution';
   const initialDiff = Math.max(0, Math.min(2, Number(params.get('difficulty') ?? 1) | 0));
   const initialSeed = Number(params.get('seed') ?? 42) || 42;
@@ -989,6 +1145,14 @@ async function boot() {
   }
 
   // Wrap __GA__ so Game-Anything harness commands keep Rust WASM + visuals 100% synchronized!
+  let uiSyncRaf = 0;
+  const scheduleGaSyncUI = () => {
+    if (uiSyncRaf) return;
+    uiSyncRaf = requestAnimationFrame(() => {
+      uiSyncRaf = 0;
+      if (inGame) syncUI();
+    });
+  };
   const baseApi = gaKernel.api;
   window.__GA__ = {
     version: 1,
@@ -997,7 +1161,7 @@ async function boot() {
       const res = baseApi.reset(opts);
       const s = gaKernel.S;
       wasmGame.reset(s.seed, s.difficulty, s.scenario);
-      if (inGame) syncUI();
+      if (inGame) scheduleGaSyncUI();
       return res;
     },
     state() {
@@ -1013,11 +1177,13 @@ async function boot() {
       const aid = typeof act === 'string' ? act : act && act.id;
       const ok = baseApi.step(act);
       if (ok) {
+        if (activePortraitDlg) closeImportantDialogue();
+        el.ceremonyModal.classList.add('hidden');
         wasmGame.step(aid);
         if (!inGame) enterPlayableWorld();
         wasmGame.dismiss_dialogue();
         wasmGame.dismiss_ceremony();
-        syncUI();
+        scheduleGaSyncUI();
       }
       return ok;
     },
@@ -1039,7 +1205,7 @@ async function boot() {
         const s = gaKernel.S;
         wasmGame.reset(s.seed, s.difficulty, s.scenario);
       }
-      if (inGame) syncUI();
+      if (inGame) scheduleGaSyncUI();
       return true;
     },
     actionTags(act) {
@@ -1070,7 +1236,9 @@ async function boot() {
     };
   };
 
-  stage2d = new Stage2D(el.stage2d, (rgba, w, h, eraId) => apply_era_filter(rgba, w, h, eraId));
+  stage2d = new PixelcoreStage2D(el.stage2d);
+  window.__APORIA_CAPTURE_NATIVE__ = () => stage2d.captureNativeDataUrl();
+  window.__APORIA_TITLE_CAPTURE__ = () => el.ultimaCanvas.toDataURL('image/png');
   world3d = new World3D(
     el.stage3d,
     (actionId) => executeAction(actionId),
@@ -1090,7 +1258,7 @@ async function boot() {
   el.btnCeremonyOk.addEventListener('click', dismissCeremony);
   el.btnSound.addEventListener('click', () => {
     audio.setMuted(!audio.muted);
-    el.btnSound.textContent = audio.muted ? '🔇' : '🔊';
+    el.btnSound.textContent = audio.muted ? 'MUTE' : 'SFX';
   });
   el.btnMenu.addEventListener('click', () => openMenuModal('map'));
   el.btnMenuClose.addEventListener('click', () => el.menuModal.classList.add('hidden'));
