@@ -734,6 +734,9 @@ async function boot() {
   if (window.GAKernel && window.GAME_RULES) {
     gaKernel = window.GAKernel(window.GAME_RULES);
     gaKernel.api.reset(initialSeed);
+    if (initialScenario !== 'full-evolution' || safeDiff !== 1) {
+      resetBoth(initialSeed, safeDiff, initialScenario);
+    }
   }
 
   window.__GA__ = {
