@@ -1,0 +1,827 @@
+@font-face {
+  font-family: "Pretendard";
+  src: url("./assets/fonts/pretendard.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Serif KR";
+  src: url("./assets/fonts/notoserifkr.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Mono";
+  src: url("./assets/fonts/spacemono-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Space Mono";
+  src: url("./assets/fonts/spacemono-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* ── Era-Adaptive Design Tokens (Evoland Live Transformation!) ── */
+:root,
+body[data-era="8bit-bw"] {
+  --bg: #0f1612;
+  --panel: #19241e;
+  --panel-alt: #24332a;
+  --ink: #e2f0de;
+  --ink-muted: #9eb59c;
+  --accent: #d8e8d4;
+  --accent-ink: #101713;
+  --border: #6f8974;
+  --danger: #d8e8d4;
+  --solve: #e2f0de;
+  --radius: 0px;
+  --font-ui: "Space Mono", "Pretendard", monospace;
+  --font-head: "Space Mono", "Pretendard", monospace;
+  --shadow: 0 0 0 2px #6f8974;
+}
+
+body[data-era="8bit-color"] {
+  --bg: #101830;
+  --panel: #172347;
+  --panel-alt: #213263;
+  --ink: #f4f7ff;
+  --ink-muted: #a6bce8;
+  --accent: #ffbf3c;
+  --accent-ink: #121728;
+  --border: #4e78d4;
+  --danger: #ff6b6b;
+  --solve: #54e89b;
+  --radius: 2px;
+  --font-ui: "Pretendard", "Space Mono", sans-serif;
+  --font-head: "Pretendard", "Space Mono", sans-serif;
+  --shadow: 0 4px 0 #090e1e;
+}
+
+body[data-era="16bit-scumm"] {
+  --bg: #1a120e;
+  --panel: #281b14;
+  --panel-alt: #36251c;
+  --ink: #fbf2e3;
+  --ink-muted: #d2bca0;
+  --accent: #f3c14b;
+  --accent-ink: #1c130d;
+  --border: #9a7444;
+  --danger: #ff786c;
+  --solve: #66e6a3;
+  --radius: 6px;
+  --font-ui: "Pretendard", sans-serif;
+  --font-head: "Pretendard", sans-serif;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+body[data-era="svga-painterly"] {
+  --bg: #14121b;
+  --panel: #1e1a28;
+  --panel-alt: #2a2438;
+  --ink: #f7f1e5;
+  --ink-muted: #c6bdd8;
+  --accent: #e5b869;
+  --accent-ink: #191421;
+  --border: #8a7352;
+  --danger: #ff7a7a;
+  --solve: #74ebb4;
+  --radius: 10px;
+  --font-ui: "Pretendard", sans-serif;
+  --font-head: "Noto Serif KR", "Pretendard", serif;
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+body[data-era="3d-webgl"] {
+  --bg: #070a14;
+  --panel: rgba(15, 21, 38, 0.92);
+  --panel-alt: rgba(25, 35, 62, 0.92);
+  --ink: #f0f6ff;
+  --ink-muted: #9eb4dc;
+  --accent: #5cd8ff;
+  --accent-ink: #07101f;
+  --border: #3a5c96;
+  --danger: #ff7582;
+  --solve: #5ef2b0;
+  --radius: 12px;
+  --font-ui: "Pretendard", sans-serif;
+  --font-head: "Pretendard", sans-serif;
+  --shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  line-height: 1.45;
+  transition: background 280ms ease, color 220ms ease;
+}
+
+button,
+a {
+  font: inherit;
+  color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Main App Shell ── */
+#app {
+  max-width: 1260px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: 8px 12px 10px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+}
+
+/* ── Top Compact HUD ── */
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.back-link:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.scene-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.part-pill {
+  font-size: 0.7rem;
+  font-family: "Space Mono", "Pretendard", monospace;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+.scene-heading {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ── Evoland Era Progression Strip ── */
+.era-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.era-chip {
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.era-chip[data-active="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.era-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.lucidity-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+.pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--accent);
+  background: transparent;
+}
+.pip.filled {
+  background: var(--accent);
+}
+
+.hud-btn {
+  min-height: 36px;
+  min-width: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-alt);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hud-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ── World Stage (Canvas + Hotspots + Dialogue) ── */
+.stage-shell {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+  min-height: 0;
+}
+
+.world-wrap {
+  position: relative;
+  width: min(100%, calc(53vh * 1.6));
+  aspect-ratio: 16 / 10;
+  margin: 0 auto;
+  background: #080c0a;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  user-select: none;
+}
+
+#stage-2d,
+#stage-3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+body[data-era="8bit-bw"] #stage-2d,
+body[data-era="8bit-color"] #stage-2d,
+body[data-era="16bit-scumm"] #stage-2d {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#stage-3d {
+  display: none;
+  cursor: grab;
+}
+#stage-3d:active {
+  cursor: grabbing;
+}
+body[data-era="3d-webgl"] #stage-2d {
+  display: none;
+}
+body[data-era="3d-webgl"] #stage-3d {
+  display: block;
+}
+
+/* Hover sentence bar (Classic LucasArts / Sam & Max!) */
+.sentence-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: calc(100% - 24px);
+  padding: 4px 12px;
+  background: rgba(10, 12, 18, 0.84);
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.orbit-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 7;
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+body[data-era="3d-webgl"] .orbit-controls {
+  display: flex;
+}
+.orbit-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: rgba(12, 18, 34, 0.88);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Interactive clickable world hotspot markers layered over the canvas */
+.hotspot-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.world-hotspot {
+  position: absolute;
+  transform: translate(-50%, 10%);
+  min-width: 44px;
+  min-height: 34px;
+  padding: 3px 8px;
+  border: 1.5px solid rgba(255, 240, 176, 0.78);
+  border-radius: var(--radius);
+  background: rgba(10, 14, 22, 0.76);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+.world-hotspot:hover,
+.world-hotspot:focus-visible {
+  transform: translate(-50%, 10%) scale(1.06);
+  background: rgba(12, 16, 28, 0.96);
+  border-color: var(--accent);
+  z-index: 6;
+}
+.world-hotspot[data-kind="chest"] {
+  border-color: #ffd84d;
+  background: rgba(74, 48, 8, 0.88);
+  color: #ffe88a;
+  animation: chestPulse 1.1s ease-in-out infinite alternate;
+}
+.world-hotspot[data-kind="solve"] {
+  border-color: var(--solve);
+}
+.world-hotspot[data-kind="fallacy"] {
+  border-color: rgba(255, 132, 120, 0.75);
+}
+body[data-era="8bit-bw"] .world-hotspot {
+  border-color: #d8e8d4;
+  background: rgba(18, 26, 22, 0.85);
+  color: #e2f0de;
+}
+
+.hotspot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+@keyframes chestPulse {
+  from {
+    box-shadow: 0 0 0 0 rgba(255, 216, 77, 0.45);
+  }
+  to {
+    box-shadow: 0 0 14px 4px rgba(255, 216, 77, 0.85);
+  }
+}
+
+/* ── Sam & Max Detective Dialogue Strip ── */
+.dialogue-panel {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  align-items: center;
+}
+
+.portrait-box {
+  width: 72px;
+  height: 72px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-alt);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.portrait-box svg {
+  width: 64px;
+  height: 64px;
+}
+
+.dialogue-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.line-row {
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.speaker-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: var(--radius);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.speaker-tag[data-role="rabbit"] {
+  background: #f4f1ea;
+  color: #16161c;
+}
+.speaker-tag[data-role="philosopher"] {
+  background: #5278c8;
+  color: #fff;
+}
+body[data-era="8bit-bw"] .speaker-tag {
+  background: #d8e8d4;
+  color: #121a16;
+}
+
+.rule-note {
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.82rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── Bottom Sam & Max Point-and-Click Control Deck ── */
+.deck {
+  display: grid;
+  grid-template-columns: 224px 1fr 260px;
+  gap: 8px;
+}
+
+.deck-card {
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.deck-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.verb-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.verb-btn {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-alt);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.verb-btn svg,
+.hud-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.verb-btn[data-active="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.verb-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.action-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-content: flex-start;
+}
+
+.action-btn {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-alt);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, transform 100ms ease;
+}
+.action-btn:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.action-btn[data-kind="chest"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 800;
+}
+.action-btn[data-kind="idle"] {
+  opacity: 0.85;
+  border-style: dashed;
+}
+
+.bag-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.concept-pill {
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--panel-alt);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.concept-pill[data-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.muted-empty {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+/* ── Overlays (Title, Evolution Ceremony, Codex, Win/Loss) ── */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(6, 9, 14, 0.86);
+  display: none;
+  place-items: center;
+  padding: 16px;
+}
+.overlay.open {
+  display: grid;
+}
+
+.modal {
+  width: min(680px, 100%);
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 22px 24px;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-kicker {
+  font-family: "Space Mono", "Pretendard", monospace;
+  font-size: 0.76rem;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.modal h1,
+.modal h2 {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: clamp(1.35rem, 3vw, 1.95rem);
+  line-height: 1.2;
+}
+.modal p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cta-primary {
+  min-height: 48px;
+  padding: 10px 18px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cta-secondary {
+  min-height: 44px;
+  padding: 8px 16px;
+  background: var(--panel-alt);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cta-secondary:hover {
+  border-color: var(--accent);
+}
+
+.feature-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.codex-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.codex-item {
+  padding: 10px 12px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.codex-item.locked {
+  opacity: 0.55;
+}
+.codex-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  margin-bottom: 4px;
+}
+.codex-quote {
+  margin-top: 4px;
+  font-family: "Noto Serif KR", serif;
+  color: var(--accent);
+  font-size: 0.84rem;
+}
+
+.era-preview-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.era-preview-cell {
+  padding: 6px;
+  border: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--panel-alt);
+}
+
+/* ── Mobile Responsive (390×844 Phone) ── */
+@media (max-width: 900px) {
+  #app {
+    padding: 6px;
+  }
+  .world-wrap {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+  }
+  .deck {
+    grid-template-columns: 1fr;
+  }
+  .dialogue-panel {
+    grid-template-columns: 56px 1fr;
+    padding: 8px;
+  }
+  .portrait-box {
+    width: 54px;
+    height: 54px;
+  }
+  .era-strip {
+    display: none;
+  }
+  .world-hotspot {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .world-hotspot .hotspot-text {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

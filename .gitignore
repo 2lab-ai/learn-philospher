@@ -1,0 +1,5 @@
+/target/
+/.qa-shots/
+/qa/
+.DS_Store
+node_modules/

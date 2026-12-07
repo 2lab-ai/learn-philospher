@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "player": "A Korean-speaking player exploring Western philosophy from Ancient Greece to Modern philosophy through an evolutionary point-and-click detective adventure.",
+  "goal": "Distinguish authentic philosophical methods and concepts from classic fallacies through point-and-click investigation and dialectical application.",
+  "rules": [
+    {
+      "id": "K1",
+      "section": "Thales — Arche (Logos over Mythos)",
+      "statement": "Explain diverse natural changes through an immanent natural first principle (arche, e.g. water across liquid/vapor/ice) rather than divine myth or pure randomness.",
+      "kind": "concept",
+      "sourceId": "sep-presocratics",
+      "boundary": "simplified",
+      "boundaryNote": "Models Thales's historic shift from mythos to logos using observable phase transitions of water.",
+      "misconception": "Blaming tides on Poseidon's wrath or claiming nature obeys no underlying principle.",
+      "dependsOn": [],
+      "verification": "Miletus Harbor scene (R1, R2)."
+    },
+    {
+      "id": "K2",
+      "section": "Heraclitus vs Parmenides — Flux and Unchanging Being",
+      "statement": "Recognize both ceaseless sensory change (Heraclitus's panta rhei governed by Logos) and rational identity/unchanging Being (Parmenides) without falling into paralysis or radical chaos.",
+      "kind": "concept",
+      "sourceId": "sep-presocratics",
+      "boundary": "simplified",
+      "boundaryNote": "Frames the ferryman paradox as the productive tension between becoming and being.",
+      "misconception": "Refusing to move because motion is illusory, or denying all identity across time.",
+      "dependsOn": ["K1"],
+      "verification": "Ephesus River & Elea Gate scene."
+    },
+    {
+      "id": "K3",
+      "section": "Socrates — Elenchus and Socratic Ignorance",
+      "statement": "Test dogmatic claims by cross-examining the speaker's own premises until internal contradiction exposes unexamined assumptions, rather than relying on sophistic rhetoric or shouting.",
+      "kind": "skill",
+      "sourceId": "sep-classical-greek",
+      "boundary": "simplified",
+      "boundaryNote": "Uses the Republic Book I clash between 'justice is the advantage of the stronger' and rulers' fallibility.",
+      "misconception": "Treating persuasive sophistry or loudness as equivalent to truth.",
+      "dependsOn": ["K2"],
+      "verification": "Athenian Agora scene."
+    },
+    {
+      "id": "K4",
+      "section": "Plato — Allegory of the Cave and Theory of Forms",
+      "statement": "Distinguish shifting sensory shadows from the intelligible Forms by turning away from wall projections, identifying the fire behind them, and ascending toward the Sun (Form of the Good).",
+      "kind": "concept",
+      "sourceId": "sep-classical-greek",
+      "boundary": "simplified",
+      "boundaryNote": "Encodes the four-step ascent (wall shadows → turning → fire/puppets → sunlit Forms).",
+      "misconception": "Measuring wall shadows more accurately and mistaking them for ultimate reality.",
+      "dependsOn": ["K3"],
+      "verification": "Plato's Cave scene."
+    },
+    {
+      "id": "K5",
+      "section": "Aristotle — Golden Mean (Mesotes)",
+      "statement": "Identify moral virtue (such as courage) as the rational mean situated between deficiency (cowardice) and excess (recklessness).",
+      "kind": "skill",
+      "sourceId": "sep-classical-greek",
+      "boundary": "simplified",
+      "boundaryNote": "Demonstrates the golden mean via courage on a balance scale between cowardice and recklessness.",
+      "misconception": "Equating courage with reckless charging or equating caution with cowardice.",
+      "dependsOn": ["K4"],
+      "verification": "Aristotle's Lyceum scale puzzle."
+    },
+    {
+      "id": "K6",
+      "section": "Aristotle — Four Causes and Telos (Final Cause)",
+      "statement": "Understand a purposeful artifact or living entity not merely by its raw material (Material Cause) but by its ultimate purpose (Final Cause / Telos).",
+      "kind": "concept",
+      "sourceId": "sep-classical-greek",
+      "boundary": "simplified",
+      "boundaryNote": "Contrasts pure material reductionism against Aristotle's teleological explanation.",
+      "misconception": "Reducing a civic statue strictly to a lump of marble.",
+      "dependsOn": ["K4"],
+      "verification": "Aristotle's Lyceum statue puzzle."
+    },
+    {
+      "id": "K7",
+      "section": "William of Ockham — Ockham's Razor",
+      "statement": "When two explanations account equally well for the same phenomenon, eliminate redundant unobservable entities and prefer the more parsimonious explanation.",
+      "kind": "skill",
+      "sourceId": "sep-modern-philosophy",
+      "boundary": "simplified",
+      "boundaryNote": "Contrasts an ad-hoc 17-angel falling-apple mechanism against a parsimonious physical law.",
+      "misconception": "Adding extra invisible entities whenever a bloated hypothesis struggles.",
+      "dependsOn": ["K6"],
+      "verification": "Ockham & Descartes Study scene."
+    },
+    {
+      "id": "K8",
+      "section": "René Descartes — Methodic Doubt and Cogito",
+      "statement": "Subject mutable sensory appearances (like melting wax) and even demonic deception to systematic doubt until the indubitable thinking subject ('I think, therefore I am') remains.",
+      "kind": "skill",
+      "sourceId": "sep-modern-philosophy",
+      "boundary": "simplified",
+      "boundaryNote": "Combines the wax argument and Evil Demon hypothesis from Meditations I–II.",
+      "misconception": "Treating immediate shifting sensory impressions as an infallible foundation of knowledge.",
+      "dependsOn": ["K7"],
+      "verification": "Ockham & Descartes Study scene."
+    },
+    {
+      "id": "K9",
+      "section": "Immanuel Kant — Transcendental Lens & Categorical Imperative",
+      "statement": "Recognize that human cognition structures experience into phenomena (versus things-in-themselves), and test moral maxims by whether they can be universalized without self-contradiction (e.g. lying promises destroy the institution of promising).",
+      "kind": "skill",
+      "sourceId": "sep-modern-philosophy",
+      "boundary": "simplified",
+      "boundaryNote": "Uses Kant's classic Groundwork lying-promise example alongside the spectacles metaphor for a priori intuition.",
+      "misconception": "Approving a lying promise because it yields short-term personal profit (hypothetical imperative), or claiming naive unmediated sight of noumena.",
+      "dependsOn": ["K8"],
+      "verification": "Kant's Königsberg Clocktower scene."
+    },
+    {
+      "id": "K10",
+      "section": "Modern Teaser — Amor Fati, Language Games & Existence Precedes Essence",
+      "statement": "Engage modern philosophy's break from fixed essences: affirm life (Nietzsche), examine language in practical use (Wittgenstein), and embrace free self-defining choice over Bad Faith excuses (Sartre).",
+      "kind": "concept",
+      "sourceId": "sep-modern-philosophy",
+      "boundary": "simplified",
+      "boundaryNote": "Atmospheric 3D teaser introducing three landmark modern thinkers before a future full Part 3 expansion.",
+      "misconception": "Excusing choices by claiming a fixed predetermined essence (Sartre's Bad Faith).",
+      "dependsOn": ["K9"],
+      "verification": "Modern Philosophy 3D Teaser Demo scene (R3)."
+    }
+  ]
+}

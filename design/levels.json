@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "beats": [
+    { "id": "miletus-harbor", "part": "ancient", "era": "8bit-bw", "title": "1장. 밀레토스 항구 (탈레스)", "rules": ["K1"] },
+    { "id": "ephesus-elea", "part": "ancient", "era": "8bit-color", "title": "2장. 에페소스 강과 엘레아 돌문 (헤라클레이토스 vs 파르메니데스)", "rules": ["K2"] },
+    { "id": "athens-agora", "part": "ancient", "era": "16bit-scumm", "title": "3장. 아테네 아고라 (소크라테스 & 고르기아스)", "rules": ["K3"] },
+    { "id": "plato-cave", "part": "ancient", "era": "16bit-scumm", "title": "4장. 플라톤의 동굴", "rules": ["K4"] },
+    { "id": "aristotle-lyceum", "part": "ancient", "era": "16bit-scumm", "title": "5장. 아리스토텔레스의 리케이온", "rules": ["K5", "K6"] },
+    { "id": "ockham-descartes-study", "part": "bridge", "era": "svga-painterly", "title": "6장. 오컴과 데카르트의 서재", "rules": ["K7", "K8"] },
+    { "id": "kant-clocktower", "part": "bridge", "era": "svga-painterly", "title": "7장. 칸트의 쾨니히스베르크 시계탑", "rules": ["K9"] },
+    { "id": "modern-cafe-3d", "part": "modern-demo", "era": "3d-webgl", "title": "8장 [맛보기 데모]. 3D 존재의 카페 & 사다리의 방", "rules": ["K10"] }
+  ]
+}

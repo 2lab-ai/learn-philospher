@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>아포리아 탐정단: 철학의 진화 — 2lab.ai Learn</title>
+  <meta name="description" content="8비트 흑백 고대 철학에서 3D 모던 철학까지 진화하는 Rust + WebAssembly 포인트 앤 클릭 철학 어드벤처." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body data-era="8bit-bw">
+  <div id="app">
+    <!-- Top Compact HUD -->
+    <header class="hud" data-ga-hud>
+      <div class="hud-left">
+        <a id="back-learn" class="back-link" href="/learn">← 2lab.ai/learn</a>
+        <div class="scene-title-block">
+          <span id="part-pill" class="part-pill">PART 1 · 고대 철학</span>
+          <h1 id="scene-heading" class="scene-heading">1장. 밀레토스 항구</h1>
+        </div>
+      </div>
+
+      <nav id="era-strip" class="era-strip" aria-label="Evolution Eras"></nav>
+
+      <div class="hud-right">
+        <div class="meter" data-ga-meter aria-label="이성 게이지">
+          <span id="lbl-lucidity">이성</span>
+          <span id="lucidity-pips" class="lucidity-pips"></span>
+          <span id="lucidity-num">5/5</span>
+        </div>
+        <div class="meter" data-ga-meter>
+          <span id="lbl-score">점수</span>
+          <strong id="score-num">0</strong>
+        </div>
+        <button id="btn-codex" class="hud-btn" type="button">철학 도감</button>
+        <button id="btn-locale" class="hud-btn" type="button" data-ga-locale-switch>EN</button>
+        <button id="btn-mute" class="hud-btn" type="button" aria-pressed="false" aria-label="음소거 전환"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+        <button id="btn-restart" class="hud-btn" type="button">처음부터</button>
+      </div>
+    </header>
+
+    <!-- Spatial World + Sam & Max Dialogue -->
+    <main class="stage-shell">
+      <div id="world-wrap" class="world-wrap" data-ga-world data-ga-art-stage>
+        <canvas id="stage-2d" aria-label="철학 어드벤처 2D 캔버스"></canvas>
+        <canvas id="stage-3d" aria-label="모던 철학 실시간 3D WebGL2 캔버스"></canvas>
+        <div id="sentence-bar" class="sentence-bar" aria-live="polite"></div>
+        <div id="hotspot-layer" class="hotspot-layer"></div>
+        <div class="orbit-controls">
+          <button id="orbit-left" class="orbit-btn" type="button" aria-label="카메라 왼쪽 회전">⟲</button>
+          <button id="orbit-right" class="orbit-btn" type="button" aria-label="카메라 오른쪽 회전">⟳</button>
+        </div>
+      </div>
+
+      <section class="dialogue-panel" aria-live="polite">
+        <div id="portrait-box" class="portrait-box" aria-hidden="true"></div>
+        <div class="dialogue-lines">
+          <div id="dialogue-content"></div>
+          <div id="rule-note" class="rule-note"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Sam & Max Point-and-Click Deck -->
+    <section class="deck" aria-label="포인트 앤 클릭 조작부">
+      <div class="deck-card">
+        <div class="deck-label">
+          <span id="lbl-verbs">탐정 커서</span>
+          <span id="lbl-verb-tip">우클릭 순환</span>
+        </div>
+        <div id="verb-grid" class="verb-grid"></div>
+      </div>
+
+      <div class="deck-card">
+        <div class="deck-label">
+          <span id="lbl-actions">포인트 앤 클릭 현장 선택지</span>
+          <span id="wasm-badge">Rust → WASM</span>
+        </div>
+        <div id="action-list" class="action-list"></div>
+      </div>
+
+      <div class="deck-card">
+        <div class="deck-label">
+          <span id="lbl-bag">사유 주머니</span>
+          <span id="bag-count">0</span>
+        </div>
+        <div id="bag-grid" class="bag-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Title Overlay -->
+  <div id="overlay-title" class="overlay open" role="dialog" aria-modal="true" aria-labelledby="title-main">
+    <div class="modal">
+      <div class="modal-kicker">2lab.ai Learn · Game-Anything × Rust WebAssembly</div>
+      <h1 id="title-main">아포리아 탐정단: 철학의 진화</h1>
+      <p id="title-lead">
+        사유 박물관에서 '만물의 근원(아르케)'이 도난당해 세상이 8비트 흑백으로 퇴행했다!
+        견유와 아포가 되어 클릭하고, 문답하고, 진화의 궤를 열어 고대부터 3D 현대 철학까지 복구하라.
+      </p>
+      <div class="era-preview-bar">
+        <div class="era-preview-cell">1. 8비트 흑백<br/>탈레스</div>
+        <div class="era-preview-cell">2. 8비트 컬러<br/>헤라클레이토스</div>
+        <div class="era-preview-cell">3. 16비트 P&amp;C<br/>소크라테스·플라톤·아리스토텔레스</div>
+        <div class="era-preview-cell">4. SVGA 근대<br/>오컴·데카르트·칸트</div>
+        <div class="era-preview-cell">5. 3D 모던 데모<br/>니체·비트겐슈타인·사르트르</div>
+      </div>
+      <div class="cta-stack">
+        <button id="start-full" class="cta-primary" type="button">수사 시작 (8비트 흑백 → 3D 풀 진화)</button>
+        <div class="cta-row">
+          <button id="start-ancient" class="cta-secondary" type="button">파트 1 집중 (고대 철학 5장)</button>
+          <button id="start-modern-3d" class="cta-secondary" type="button">파트 3 모던 철학 3D 맛보기 데모</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Evoland Evolution Chest Ceremony Overlay -->
+  <div id="overlay-ceremony" class="overlay" role="dialog" aria-modal="true" aria-labelledby="ceremony-title">
+    <div class="modal">
+      <div class="modal-kicker">EVOLUTION CHEST UNLOCKED!</div>
+      <h2 id="ceremony-title">진화의 궤 해금!</h2>
+      <p id="ceremony-sub"></p>
+      <ul id="ceremony-features" class="feature-list"></ul>
+      <button id="ceremony-continue" class="cta-primary" type="button">진화된 세계로 들어가기 →</button>
+    </div>
+  </div>
+
+  <!-- Philosophy Codex Overlay -->
+  <div id="overlay-codex" class="overlay" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+    <div class="modal">
+      <div class="modal-kicker">PHILOSOPHY CODEX · K1–K10</div>
+      <h2 id="codex-title">사유 도감 (수집한 철학 원리)</h2>
+      <div id="codex-grid" class="codex-grid"></div>
+      <button id="codex-close" class="cta-secondary" type="button">닫기</button>
+    </div>
+  </div>
+
+  <!-- Result (Win / Loss) Overlay -->
+  <div id="overlay-result" class="overlay" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="modal">
+      <div id="result-kicker" class="modal-kicker">RESULT</div>
+      <h2 id="result-title">사건 결과</h2>
+      <p id="result-sub"></p>
+      <p id="result-cause" data-ga-cause></p>
+      <div id="result-stats" class="feature-list"></div>
+      <div class="cta-row">
+        <button id="result-retry" class="cta-primary" type="button">다시 수사하기</button>
+        <button id="result-codex" class="cta-secondary" type="button">철학 도감 보기</button>
+        <button id="result-modern" class="cta-secondary" type="button">3D 모던 공간 자유 탐험</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Game-Anything Kernel & Rules (also used by headless `ga verify`) -->
+  <script src="./ga-kernel.js"></script>
+  <script src="./rules.js"></script>
+  <!-- Rust WASM Runtime + WebGL2 + Point-and-Click Controller -->
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

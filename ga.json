@@ -1,0 +1,269 @@
+{
+  "id": "learn-philospher",
+  "title": "아포리아 탐정단: 철학의 진화",
+  "subtitle": "8비트 흑백 고대 철학에서 3D 모던 철학까지 — 포인트 앤 클릭 철학 어드벤처",
+  "genre": {
+    "ko": "진화형 포인트 앤 클릭 철학 어드벤처",
+    "en": "Evolutionary Point-and-Click Philosophy Adventure"
+  },
+  "domain": "History of Western Philosophy (Ancient to Modern)",
+  "knowledgeGoal": "Apply foundational philosophical principles (arche, flux vs being, Socratic elenchus, Plato's Forms, Aristotelian telos and golden mean, Ockham's razor, Cartesian cogito, Kantian categorical imperative, and modern existential choice) to solve point-and-click mysteries while avoiding classic fallacies.",
+  "entry": "game/index.html",
+  "version": "0.1.0",
+  "minutes": 8,
+  "claims": {
+    "knowledge": true,
+    "agents": true
+  },
+  "platforms": ["desktop", "phone"],
+  "orientation": "any",
+  "presentation": "dom",
+  "catalogue": {
+    "setting": "evolving-philosophy-dioramas",
+    "era": "ancient-to-modern",
+    "coreVerb": "point-click-dialectic",
+    "layout": "side-view-adventure-to-3d",
+    "paletteFamily": "dmg-mono-to-webgl-neon"
+  },
+  "style": {
+    "source": "project",
+    "artBible": "design/art-bible.md",
+    "palette": "design/palette.json",
+    "fonts": [
+      "game/assets/fonts/pretendard.woff2",
+      "game/assets/fonts/notoserifkr.woff2",
+      "game/assets/fonts/spacemono-regular.woff2",
+      "game/assets/fonts/spacemono-bold.woff2"
+    ]
+  },
+  "look": {
+    "dimension": "2.5d",
+    "style": "pixel",
+    "stylisation": "Rust-WASM procedural renderer that evolves live across five visual eras: 8-bit 4-shade monochrome LCD, 8-bit 16-color pixel art, 16-bit VGA point-and-click adventure, SVGA painterly lighting, and real-time WebGL2 3D.",
+    "palette": [
+      "#121a16",
+      "#8ca092",
+      "#d8e8d4",
+      "#2044a8",
+      "#e85a3a",
+      "#f2c14e",
+      "#2a1e2e",
+      "#5cd8ff"
+    ],
+    "camera": "Classic LucasArts side-view rooms evolving into a rotatable 3D perspective orbit camera in the Modern Philosophy teaser.",
+    "conceit": "A cynical hound detective and a chaotic white rabbit recover stolen philosophical principles, upgrading the world's rendering era from 8-bit monochrome to 3D with every Evolution Chest."
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "world": {
+    "layout": "spatial"
+  },
+  "notext": {
+    "textDriven": true,
+    "endings": "win-loss"
+  },
+  "ux": {
+    "consequences": "reaction",
+    "numericMeters": true,
+    "turnLimits": false,
+    "loss": "meter"
+  },
+  "life": {
+    "cast": "ensemble",
+    "dialogue": "npc-exchange",
+    "depth": "spatial"
+  },
+  "playtest": {
+    "maxSteps": 160
+  },
+  "onboarding": {
+    "firstAction": "inspect-sea"
+  },
+  "firstlook": {
+    "ko": {
+      "about": ["철학을 포인트 앤 클릭 어드벤처로 배우는 게임", "8비트 흑백에서 3D로 진화하는 철학 탐정 게임"],
+      "goal": ["철학 난제를 풀고 진화의 궤를 열어 고대부터 현대 철학까지 진화한다"],
+      "firstAction": ["부두 바다 살피기", "수사 시작"],
+      "confirmed": ["단서 확보", "바닷물"],
+      "nextAction": ["끓는 솥 증기 살피기", "선원의 얼음 살피기"]
+    },
+    "en": {
+      "about": ["point and click philosophy adventure", "evolving from 8-bit monochrome to 3D"],
+      "goal": ["solve philosophical mysteries and evolve from ancient to modern philosophy"],
+      "firstAction": ["inspect harbor sea", "start investigation"],
+      "confirmed": ["clue collected", "harbor sea"],
+      "nextAction": ["inspect boiling steam", "inspect sailor's ice"]
+    }
+  },
+  "i18n": {
+    "locales": ["ko", "en"],
+    "default": "ko",
+    "dir": "game/i18n",
+    "viewports": {
+      "phone": { "width": 390, "height": 844, "dpr": 2 }
+    }
+  },
+  "inputWitness": {
+    "version": 2,
+    "cases": [
+      {
+        "id": "miletus-inspect-and-evolve",
+        "seed": 42,
+        "events": [
+          { "kind": "click", "target": "#start-full" },
+          { "kind": "click", "target": "[data-ga-action='inspect-sea']" },
+          { "kind": "click", "target": "[data-ga-action='inspect-steam']" },
+          { "kind": "click", "target": "[data-ga-action='inspect-ice']" },
+          { "kind": "click", "target": "[data-ga-action='propose-arche-water']" }
+        ],
+        "expect": {
+          "source": "state",
+          "path": ["chest_ready"],
+          "equals": true
+        }
+      }
+    ]
+  },
+  "coverage": {
+    "content": [
+      "miletus-harbor",
+      "ephesus-elea",
+      "athens-agora",
+      "plato-cave",
+      "aristotle-lyceum",
+      "ockham-descartes-study",
+      "kant-clocktower",
+      "modern-cafe-3d"
+    ]
+  },
+  "baselines": {
+    "informed": "agents/informed.mjs"
+  },
+  "env": {
+    "version": 1,
+    "observationSpace": {
+      "type": "object",
+      "properties": {
+        "scenario": { "enum": ["full-evolution", "ancient-part1", "modern-demo"] },
+        "difficulty": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "scene_id": {
+          "enum": [
+            "miletus-harbor",
+            "ephesus-elea",
+            "athens-agora",
+            "plato-cave",
+            "aristotle-lyceum",
+            "ockham-descartes-study",
+            "kant-clocktower",
+            "modern-cafe-3d"
+          ]
+        },
+        "scene_index": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "era": { "enum": ["8bit-bw", "8bit-color", "16bit-scumm", "svga-painterly", "3d-webgl"] },
+        "part": { "enum": ["ancient", "bridge", "modern-demo"] },
+        "turn": { "type": "integer", "minimum": 0 },
+        "lucidity": { "type": "integer", "minimum": 0, "maximum": 9 },
+        "max_lucidity": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "score": { "type": "integer", "minimum": 0 },
+        "status": { "enum": ["playing", "won", "lost"] },
+        "chest_ready": { "type": "boolean" },
+        "lens_active": { "type": "boolean" },
+        "clue_count": { "type": "integer", "minimum": 0 },
+        "discovered": { "type": "array", "items": { "type": "string" } },
+        "inventory": { "type": "array", "items": { "type": "string" } },
+        "modern_monuments": { "type": "array", "items": { "type": "string" } },
+        "active_prompt_topic": { "type": "string" },
+        "current_variant": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "legal_action_ids": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "actionSpace": {
+      "inspect-sea": {},
+      "inspect-steam": {},
+      "inspect-ice": {},
+      "talk-thales": {},
+      "propose-arche-water": {},
+      "claim-poseidon-myth": {},
+      "claim-random-magic": {},
+      "open-chest-color": {},
+      "inspect-heraclitus-river": {},
+      "inspect-parmenides-sphere": {},
+      "resolve-ferryman-dialectic": {},
+      "fallacy-deny-motion": {},
+      "fallacy-chaos-flux": {},
+      "open-chest-16bit": {},
+      "inspect-delphi-pillar": {},
+      "talk-socrates": {},
+      "apply-elenchus-gorgias": {},
+      "buy-sophist-tonic": {},
+      "shout-over-sophist": {},
+      "turn-prisoner-head": {},
+      "inspect-cave-fire": {},
+      "ascend-to-sun-idea": {},
+      "worship-wall-shadows": {},
+      "claim-fire-is-sun": {},
+      "identify-final-cause": {},
+      "fallacy-only-marble": {},
+      "balance-golden-mean": {},
+      "fallacy-recklessness": {},
+      "fallacy-cowardice": {},
+      "open-chest-svga": {},
+      "apply-ockham-razor": {},
+      "fallacy-add-angels": {},
+      "toggle-doubt-lens": {},
+      "assert-cogito": {},
+      "fallacy-trust-melting-wax": {},
+      "wear-kant-spectacles": {},
+      "apply-categorical-imperative": {},
+      "fallacy-lying-promise-profit": {},
+      "fallacy-naive-realism": {},
+      "open-chest-3d": {},
+      "explore-3d-nietzsche": {},
+      "explore-3d-wittgenstein": {},
+      "explore-3d-sartre": {},
+      "affirm-existential-choice": {},
+      "fallacy-bad-faith": {},
+      "ponder-wait": {}
+    },
+    "tasks": {
+      "scenarios": ["full-evolution", "ancient-part1", "modern-demo"],
+      "difficulties": [0, 1, 2],
+      "defaultDifficulty": 1,
+      "splits": {
+        "train": { "from": 1000, "to": 1999 },
+        "heldout": { "from": 400000, "to": 499999 },
+        "showcase": { "from": 700000, "to": 709999 }
+      }
+    },
+    "capabilities": [
+      {
+        "id": "dialectical-point-and-click-reasoning",
+        "description": "Gather empirical clues across eras, distinguish philosophical principles from fallacies, and unlock graphical eras from 8-bit monochrome to 3D.",
+        "eval": {
+          "split": "heldout",
+          "difficulties": [0, 1, 2],
+          "metrics": ["completion", "score", "lucidity-preserved"]
+        },
+        "leakCheck": "Vary unvisited future-scene debate variants while keeping current scene observation and legal actions identical."
+      }
+    ]
+  },
+  "anim": {
+    "cases": [
+      {
+        "id": "miletus-inspect-sea",
+        "seed": 42,
+        "prefix": [],
+        "action": "inspect-sea"
+      },
+      {
+        "id": "miletus-fallacy-poseidon",
+        "seed": 42,
+        "prefix": [],
+        "action": "claim-poseidon-myth"
+      }
+    ]
+  }
+}
