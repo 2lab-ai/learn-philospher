@@ -50,6 +50,9 @@ export class PixelcoreStage2D {
     this.currentEra = '2bit-mono';
     this.currentRoom = 'office-prologue';
     this.figures = { gyeonyu: null, apo: null, npcs: [] };
+    this.isSoftwareGL = false;
+    this.lastRenderMs = 0;
+    this.lastRenderedSig = '';
 
     // Smooth Sam & Max click-to-walk state (normalized 0..1)
     this.gx = 0.30; this.gy = 0.76; this.gTargetX = 0.30; this.gTargetY = 0.76; this.gFacing = 1; this.gWalkPhase = 0; this.gWalking = false;
@@ -105,6 +108,14 @@ export class PixelcoreStage2D {
         quality: built.spec.lit ? 'med' : 'low',
         nopasses: built.spec.lit ? false : ['sun', 'gi', 'shafts', 'bloom'],
       });
+      try {
+        const gl = this.canvas.getContext('webgl2');
+        const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+        const gpuName = gl ? (dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER))) : '';
+        this.isSoftwareGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
+      } catch {}
+      this.lastRenderMs = 0;
+      this.lastRenderedSig = '';
     }
 
     this.renderer.setEnvironment(built.env);
@@ -452,6 +463,16 @@ export class PixelcoreStage2D {
     const r = this.renderer;
     const sd = this.sceneData;
     if (!r || !sd) return;
+
+    // On CPU software rasterizers (SwiftShader/llvmpipe), throttle redundant frames to ~8fps
+    // while ALWAYS rendering immediately on room, era, hover, log, or dialogue changes!
+    const nowMs = performance.now();
+    const stateSig = `${roomId}|${eraId}|${hoveredAction || ''}|${this.hudState.logText || ''}|${this.hudState.dialogue ? this.hudState.dialogue.text : ''}|${this.gWalking ? 'w' : 's'}`;
+    if (this.isSoftwareGL && stateSig === this.lastRenderedSig && nowMs - this.lastRenderMs < 140) {
+      return;
+    }
+    this.lastRenderedSig = stateSig;
+    this.lastRenderMs = nowMs;
 
     const W = sd.W, H = sd.H;
     // Viewport coordinate box (in Era 0 CGA, main play viewport sits inside the Ultima III left frame!)

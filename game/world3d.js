@@ -49,17 +49,23 @@ export class World3D {
     this.renderer = null;
     this.scene = null;
     this.camera = null;
+    this.isSoftwareGL = false;
     this.bindEvents();
   }
 
   initRenderer() {
+    if (this.renderer) return;
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
         antialias: true,
         preserveDrawingBuffer: true,
       });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const gl = this.renderer.getContext();
+      const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      const gpuName = gl ? (dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER))) : '';
+      this.isSoftwareGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
+      this.renderer.setPixelRatio(this.isSoftwareGL ? 0.5 : Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.15;
@@ -330,6 +336,8 @@ export class World3D {
     this.resize();
     if (!this.rafId && this.renderer) {
       let last = performance.now();
+      let lastDraw = 0;
+      const minFrameMs = this.isSoftwareGL ? 160 : 0;
       const loop = (now) => {
         if (!this.active) {
           this.rafId = null;
@@ -338,7 +346,10 @@ export class World3D {
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
         this.update(dt, now / 1000);
-        this.renderer.render(this.scene, this.camera);
+        if (!minFrameMs || lastDraw === 0 || now - lastDraw >= minFrameMs) {
+          lastDraw = now;
+          this.renderer.render(this.scene, this.camera);
+        }
         this.rafId = requestAnimationFrame(loop);
       };
       this.rafId = requestAnimationFrame(loop);

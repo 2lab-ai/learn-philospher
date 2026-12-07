@@ -60,11 +60,12 @@ export class Portrait3DStage {
     this.rightModel = null;
     this.activeSide = 'left'; // 'left' | 'right' | 'both'
     this.mouthGetter = () => 0;
-
-    this.initRenderer();
+    this.renderer = null;
+    this.isSoftwareGL = false;
   }
 
   initRenderer() {
+    if (this.renderer) return;
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
@@ -72,7 +73,11 @@ export class Portrait3DStage {
         alpha: true,
         preserveDrawingBuffer: true,
       });
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      const gl = this.renderer.getContext();
+      const dbg = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      const gpuName = gl ? (dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER))) : '';
+      this.isSoftwareGL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpuName);
+      this.renderer.setPixelRatio(this.isSoftwareGL ? 0.5 : Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.18;
@@ -157,6 +162,7 @@ export class Portrait3DStage {
 
   async setCast(leftId, rightId, activeSide = 'left') {
     this.activeSide = activeSide;
+    if (!this.renderer) this.initRenderer();
     if (!this.renderer) return;
 
     if (leftId !== this.leftId) {
@@ -180,14 +186,20 @@ export class Portrait3DStage {
   show(mouthGetter) {
     this.mouthGetter = mouthGetter || (() => 0);
     this.visible = true;
+    if (!this.renderer) this.initRenderer();
     this.resize();
     if (!this.rafId && this.renderer) {
+      let lastDraw = 0;
+      const minFrameMs = this.isSoftwareGL ? 160 : 0;
       const loop = (now) => {
         if (!this.visible) {
           this.rafId = null;
           return;
         }
-        this.render(now / 1000);
+        if (!minFrameMs || lastDraw === 0 || now - lastDraw >= minFrameMs) {
+          lastDraw = now;
+          this.render(now / 1000);
+        }
         this.rafId = requestAnimationFrame(loop);
       };
       this.rafId = requestAnimationFrame(loop);
