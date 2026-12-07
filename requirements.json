@@ -1,24 +1,25 @@
 {
   "version": 1,
   "frozen": true,
-  "userWords": "https://github.com/HKUDS/Game-Anything 이걸 이용하여 github.com/2lab-ai/learn-philospher 게임을 만들어줘. 그 에보라는 게임이었나? 8비트 흑백 게임으로 시작해서 점점 스리디게임으로 진화하는 것 처럼 고대 철학부터 시작해서 점점 모던 철학까지 오는 텍스트(한글) 어드벤쳐. 샘앤 맥스같은 느낌으로 모두 포인트 앤 클릭으로 배울수 있도록 해줘. 한글 버전위주. 파트1으로 고대 철학, 그리고 철학, (맛보기로 모던철학까지 데모로 분위기만 ) 만들어줘. https://2lab.ai/learn 누르면 여기에 갤러리 나오고 철학 선택해서 플레이할수 있도록 웹에 게시 (러스트 -> wasm 이 좋을듯)",
+  "userWords": "1. 항상 전체 화면으로 꽉차게 개발 2. 처음에 주인공 소개와 타이틀 추가 (스팀에 올릴수 있는 상용적 게임 수준으로 전체적으로 개선) 3. 미리 ui로 다음에 어떻게 될지 스포하지마 4. ui를 외부에 두지 말고 최대한 ui를 보여주지마 대화는 항상 게임 내의 캐릭터에 말풍선으로 표시되고 중요한 대화는 하단 초상화와 대화창 그리고 soma-voice로 음성 뽑아서 음성이랑 같이 출력 (텍스트랑 반드시 동기화) 4.1 초상화 대화 ui는 캐릭터 3d 모델링으로 최대한 크게 표시해줘 (상단 70%에 좌측 우측에 초상화 나오고 하단에 대화창 나오고 노래방 자막처럼 실제 음성이랑 대화 내역이랑 동기화 (한번 들은 대화는 스킵이 가능해야함)) 5. 샘과맥스처럼 그냥 클릭해서 이동할수 있어야함 6. 최대한 전체 맵을 자연스럽게 심리스하게 이동할 수 있어야함 일직선 게임 진행 X 7. 블렌더 이용해서 최대한 심플하지만 사람이 정성을 들여 만든 것 수준으로 제작. 첫 화면은 흑백 2비트 320x200 해상도 느낌으로 렌더링해줘. 거기서 포인트 클릭해서 뭔가 약을 먹고 이제 그전에 만든 첫 화면 느낌으로 시작. 첫 타이틀화면은 울티마 2나 3 오프닝과 타이틀 느낌으로",
   "requirements": [
     {
       "id": "R1",
       "source": "user",
-      "quote": "8비트 흑백 게임으로 시작해서 점점 스리디게임으로 진화하는 것 처럼",
-      "text": "The game begins in 8-bit monochrome (Miletus Harbor) and evolves through 8-bit color, 16-bit VGA, SVGA painterly, and real-time 3D WebGL2 as Evolution Chests are opened.",
+      "quote": "첫 화면은 흑백 2비트 320x200 해상도 느낌으로 렌더링해줘. 거기서 포인트 클릭해서 뭔가 약을 먹고 이제 그전에 만든 첫 화면 느낌으로 시작",
+      "text": "The game begins in the 2-bit 320x200 monochrome office; taking the Logos Pill transitions into 8-bit monochrome Miletus Harbor and unlocking color opens free non-linear exploration.",
       "check": {
         "kind": "state",
         "seed": 42,
         "script": [
+          "take-logos-pill",
           "inspect-sea",
           "inspect-steam",
           "inspect-ice",
           "propose-arche-water",
           "open-chest-color"
         ],
-        "expect": "st === 'playing' && s.era === '8bit-color' && s.evolved_count === 1 && s.scene_id === 'ephesus-elea'"
+        "expect": "st === 'playing' && s.era === '8bit-color' && s.evolved_count === 2 && s.scene_id === 'miletus-harbor'"
       }
     },
     {
@@ -28,40 +29,49 @@
       "check": {
         "kind": "state",
         "seed": 42,
-        "script": ["claim-poseidon-myth"],
+        "script": ["take-logos-pill", "claim-poseidon-myth"],
         "expect": "st === 'playing' && s.lucidity === 4 && s.rule_violations === 1 && s.chest_ready === false"
       }
     },
     {
       "id": "R3",
       "source": "user",
-      "quote": "파트1으로 고대 철학, 그리고 철학, (맛보기로 모던철학까지 데모로 분위기만 )",
-      "text": "Completing Part 1 Ancient Philosophy (Thales, Heraclitus/Parmenides, Socrates, Plato, Aristotle), Part 2 Bridge (Ockham/Descartes, Kant), and Part 3 Modern 3D Teaser (Nietzsche, Wittgenstein, Sartre) wins the full evolution campaign.",
+      "quote": "최대한 전체 맵을 자연스럽게 심리스하게 이동할 수 있어야함 일직선 게임 진행 X",
+      "text": "Players can traverse the interconnected world non-linearly (e.g. solving Cave and Lyceum before Agora and Ephesus), globally upgrading revisited eras and reaching the 3D Modern Philosophy cafe.",
       "check": {
         "kind": "state",
         "seed": 42,
         "script": [
+          "take-logos-pill",
           "inspect-sea",
           "inspect-steam",
           "inspect-ice",
           "propose-arche-water",
           "open-chest-color",
-          "inspect-heraclitus-river",
-          "inspect-parmenides-sphere",
-          "resolve-ferryman-dialectic",
-          "open-chest-16bit",
-          "inspect-delphi-pillar",
-          "talk-socrates",
-          "apply-elenchus-gorgias",
+          "move-to-ephesus",
+          "move-to-agora",
+          "move-to-cave",
           "turn-prisoner-head",
           "inspect-cave-fire",
           "ascend-to-sun-idea",
+          "move-to-agora",
+          "move-to-lyceum",
           "identify-final-cause",
           "balance-golden-mean",
+          "open-chest-16bit",
+          "move-to-agora",
+          "inspect-delphi-pillar",
+          "talk-socrates",
+          "apply-elenchus-gorgias",
+          "move-to-ephesus",
+          "inspect-heraclitus-river",
+          "inspect-parmenides-sphere",
+          "resolve-ferryman-dialectic",
           "open-chest-svga",
           "apply-ockham-razor",
           "toggle-doubt-lens",
           "assert-cogito",
+          "move-to-kant",
           "wear-kant-spectacles",
           "apply-categorical-imperative",
           "open-chest-3d",
@@ -70,17 +80,18 @@
           "explore-3d-sartre",
           "affirm-existential-choice"
         ],
-        "expect": "st === 'won' && s.era === '3d-webgl' && s.evolved_count === 4 && s.rule_follows >= 10 && s.lucidity === 5"
+        "expect": "st === 'won' && s.era === '3d-webgl' && s.evolved_count === 5 && s.rule_follows >= 11 && s.lucidity === 5"
       }
     },
     {
       "id": "R4",
       "source": "domain",
-      "text": "Repeating philosophical fallacies until Lucidity reaches zero triggers a clear Aporia Overload defeat.",
+      "text": "Repeating philosophical fallacies until Lucidity reaches zero triggers a clear defeat.",
       "check": {
         "kind": "state",
         "seed": 42,
         "script": [
+          "take-logos-pill",
           "claim-poseidon-myth",
           "claim-poseidon-myth",
           "claim-poseidon-myth",
@@ -93,8 +104,8 @@
     {
       "id": "R5",
       "source": "user",
-      "quote": "샘앤 맥스같은 느낌으로 모두 포인트 앤 클릭으로 배울수 있도록 해줘. 한글 버전위주",
-      "text": "Korean-first point-and-click UI with detective duo dialogue, verb cursor bar, concept bag, and crisp visuals across desktop and phone.",
+      "quote": "항상 전체 화면으로 꽉차게 개발",
+      "text": "Full-screen commercial adventure UX with Ultima II/III title, no-spoiler HUD, Sam & Max click-to-walk, in-world speech bubbles, Blender 3D 70% portrait stage, and soma-voice karaoke sync.",
       "check": {
         "kind": "visual"
       }

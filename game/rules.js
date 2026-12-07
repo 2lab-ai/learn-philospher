@@ -1,595 +1,546 @@
-// Pure deterministic Game-Anything VM rules for learn-philospher.
-// Mirrors crates/philosopher-core/src/engine.rs 1:1 (verified by scripts/test-parity.mjs).
-(function () {
+// Lockstep headless rules mirror of crates/philosopher-core/src/engine.rs
+// for Game-Anything Node VM verification (where WebAssembly is stripped).
+(function (root) {
+  'use strict';
+
+  const ERAS = ['2bit-mono', '8bit-bw', '8bit-color', '16bit-scumm', 'svga-painterly', '3d-webgl'];
   const SCENES = [
-    { idx: 0, id: 'miletus-harbor', part: 'ancient', era: '8bit-bw', rules: 'K1' },
-    { idx: 1, id: 'ephesus-elea', part: 'ancient', era: '8bit-color', rules: 'K2' },
-    { idx: 2, id: 'athens-agora', part: 'ancient', era: '16bit-scumm', rules: 'K3' },
-    { idx: 3, id: 'plato-cave', part: 'ancient', era: '16bit-scumm', rules: 'K4' },
-    { idx: 4, id: 'aristotle-lyceum', part: 'ancient', era: '16bit-scumm', rules: 'K5,K6' },
-    { idx: 5, id: 'ockham-descartes-study', part: 'bridge', era: 'svga-painterly', rules: 'K7,K8' },
-    { idx: 6, id: 'kant-clocktower', part: 'bridge', era: 'svga-painterly', rules: 'K9' },
-    { idx: 7, id: 'modern-cafe-3d', part: 'modern-demo', era: '3d-webgl', rules: 'K10' },
+    { index: 0, id: 'office-prologue', part: 'prologue', era: '2bit-mono', topic: 'logos-pill' },
+    { index: 1, id: 'miletus-harbor', part: 'ancient', era: '8bit-bw', topic: 'arche-water' },
+    { index: 2, id: 'ephesus-elea', part: 'ancient', era: '8bit-color', topic: 'flux-vs-being' },
+    { index: 3, id: 'athens-agora', part: 'ancient', era: '16bit-scumm', topic: 'socratic-elenchus' },
+    { index: 4, id: 'plato-cave', part: 'ancient', era: '16bit-scumm', topic: 'plato-forms' },
+    { index: 5, id: 'aristotle-lyceum', part: 'ancient', era: '16bit-scumm', topic: 'aristotle-telos-mean' },
+    { index: 6, id: 'ockham-descartes-study', part: 'bridge', era: 'svga-painterly', topic: 'ockham-and-cogito' },
+    { index: 7, id: 'kant-clocktower', part: 'bridge', era: 'svga-painterly', topic: 'kant-duty' },
+    { index: 8, id: 'modern-cafe-3d', part: 'modern-demo', era: '3d-webgl', topic: 'modern-existential-choice' },
   ];
 
-  const MAX_LUCIDITY = [9, 5, 3];
-
-  function addUnique(arr, val) {
-    if (!arr.includes(val)) arr.push(val);
+  function eraIndex(id) {
+    const i = ERAS.indexOf(id);
+    return i < 0 ? 0 : i;
   }
 
-  function markSolved(S, idx) {
-    if (!S.solved_scenes.includes(idx)) {
-      S.solved_scenes.push(idx);
-      if (S.difficulty === 0) {
-        const heal = idx >= 4 ? 3 : 2;
-        S.lucidity = Math.min(S.max_lucidity, S.lucidity + heal);
-      }
-    }
+  function nextRand(st) {
+    st.rng_state = (st.rng_state + 0x6d2b79f5) >>> 0;
+    let t = st.rng_state;
+    t = Math.imul(t ^ (t >>> 15), t | 1) >>> 0;
+    t = (t ^ ((t + Math.imul(t ^ (t >>> 7), t | 61)) >>> 0)) >>> 0;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  function buildInitial(seed, difficulty, scenario, tools) {
-    const diff = Math.max(0, Math.min(2, difficulty ?? 1));
-    const sc = scenario || 'full-evolution';
-    const variants = [];
-    for (let i = 0; i < 8; i += 1) {
-      variants.push(Math.floor(tools.rand() * 3));
-    }
-    const maxL = MAX_LUCIDITY[diff];
-    const startIdx = sc === 'modern-demo' ? 7 : 0;
-    const meta = SCENES[startIdx];
-    const inv =
-      sc === 'modern-demo'
-        ? [
-            'arche-water',
-            'flux-and-being',
-            'elenchus',
-            'form-of-good',
-            'telos-and-mean',
-            'ockham-razor',
-            'cogito',
-            'categorical-imperative',
-          ]
-        : [];
-    return {
+  function has(arr, v) { return arr.indexOf(v) >= 0; }
+  function addUnique(arr, v) { if (!has(arr, v)) arr.push(v); }
+  function ancientSolvedCount(st) {
+    let n = 0;
+    for (const idx of [2, 3, 4, 5]) if (has(st.solved_scenes, idx)) n++;
+    return n;
+  }
+
+  function effectiveEra(st, sceneIdx) {
+    if (sceneIdx === 0) return '2bit-mono';
+    if (sceneIdx === 8) return '3d-webgl';
+    const maxI = eraIndex(st.max_unlocked_era);
+    if (maxI >= 4) return 'svga-painterly';
+    return ERAS[Math.max(1, maxI)];
+  }
+
+  function refreshChest(st) {
+    const maxI = eraIndex(st.max_unlocked_era);
+    st.chest_ready =
+      (st.scene_idx === 1 && has(st.solved_scenes, 1) && maxI < 2) ||
+      (st.scene_idx >= 2 && st.scene_idx <= 5 && ancientSolvedCount(st) >= 2 && maxI < 3) ||
+      (st.scene_idx >= 2 && st.scene_idx <= 5 && ancientSolvedCount(st) >= 4 && st.scenario === 'full-evolution' && maxI < 4) ||
+      (st.scene_idx >= 6 && st.scene_idx <= 7 && has(st.solved_scenes, 6) && has(st.solved_scenes, 7) && maxI < 5);
+  }
+
+  function enterScene(st, nextIdx, spawnX) {
+    const m = SCENES[nextIdx];
+    st.scene_idx = nextIdx;
+    st.scene_id = m.id;
+    st.part = m.part;
+    st.era = effectiveEra(st, nextIdx);
+    st.duo_x = spawnX;
+    st.duo_y = 0.80;
+    st.lens_active = false;
+    addUnique(st.content_visited, m.id);
+    refreshChest(st);
+  }
+
+  function initial(seed, difficulty, scenario) {
+    const safeSeed = (seed >>> 0) || 1;
+    const diff = Math.max(0, Math.min(2, Number(difficulty ?? 1) | 0));
+    const sc = (scenario === 'ancient-part1' || scenario === 'modern-demo') ? scenario : 'full-evolution';
+    const maxLuc = diff === 0 ? (sc === 'full-evolution' ? 12 : 10) : diff === 1 ? 5 : 3;
+    const st = {
+      seed: safeSeed,
+      rng_state: Math.imul(safeSeed, 2654435761) >>> 0,
       difficulty: diff,
       scenario: sc,
-      scene_idx: startIdx,
-      scene_id: meta.id,
-      part: meta.part,
-      era: meta.era,
-      lucidity: maxL,
-      max_lucidity: maxL,
+      turn: 0,
+      scene_idx: sc === 'modern-demo' ? 8 : 0,
+      scene_id: sc === 'modern-demo' ? 'modern-cafe-3d' : 'office-prologue',
+      part: sc === 'modern-demo' ? 'modern-demo' : 'prologue',
+      era: sc === 'modern-demo' ? '3d-webgl' : '2bit-mono',
+      max_unlocked_era: sc === 'modern-demo' ? '3d-webgl' : '2bit-mono',
+      lucidity: maxLuc,
+      max_lucidity: maxLuc,
       score: 0,
       status: 'playing',
       lens_active: false,
       chest_ready: false,
-      evolved_count: startIdx === 7 ? 4 : 0,
+      evolved_count: sc === 'modern-demo' ? 5 : 0,
+      duo_x: 0.24,
+      duo_y: 0.79,
+      pose_rev: 1,
+      last_action_id: 'start',
+      last_outcome: 'ready',
       loss_cause: null,
       discovered: [],
-      inventory: inv,
+      inventory: sc === 'modern-demo'
+        ? ['arche-water', 'flux-and-being', 'elenchus', 'form-of-good', 'telos-and-mean', 'ockham-razor', 'cogito', 'categorical-imperative']
+        : [],
       solved_scenes: [],
       rule_follows: 0,
       rule_violations: 0,
+      content_visited: [],
+      scene_variants: [],
       modern_monuments: [],
-      scene_variants: variants,
-      events: ['scene:' + meta.id],
       _reward: 0,
     };
+    for (let i = 0; i < 9; i++) st.scene_variants.push(Math.floor(nextRand(st) * 3));
+    addUnique(st.content_visited, st.scene_id);
+    return st;
   }
 
-  function enterScene(S, idx) {
-    const meta = SCENES[idx];
-    S.scene_idx = idx;
-    S.scene_id = meta.id;
-    S.part = meta.part;
-    S.era = meta.era;
-    S.chest_ready = false;
-    S.lens_active = false;
-    S.events.push('scene:' + meta.id);
-  }
-
-  function applyFallacy(S, cause) {
-    S.lucidity = Math.max(0, S.lucidity - 1);
-    S.score = Math.max(0, S.score - 2);
-    S.rule_violations += 1;
-    S._reward = -0.25;
-    S.events.push('fallacy');
-    if (S.lucidity <= 0) {
-      S.status = 'lost';
-      S.loss_cause = cause;
-      S._reward = -1;
-      S.events.push('lost:aporia-overload');
-    }
-  }
-
-  function mk(id, type, ruleId, kind, idle) {
-    const o = { id, type, _kind: kind };
-    if (ruleId) o._rule = ruleId;
-    if (idle) o.idle = true;
-    return o;
-  }
-
-  function actions(S) {
-    if (S.status !== 'playing') return [];
-    const d = S.difficulty;
-    const has = (x) => S.discovered.includes(x);
+  function roomExits(st) {
+    const maxI = eraIndex(st.max_unlocked_era);
     const out = [];
-    switch (S.scene_idx) {
-      case 0:
-        if (!S.chest_ready) {
-          if (!has('miletus-sea')) out.push(mk('inspect-sea', 'inspect', null, 'inspect'));
-          if (!has('miletus-steam')) out.push(mk('inspect-steam', 'inspect', null, 'inspect'));
-          if (!has('miletus-ice')) out.push(mk('inspect-ice', 'inspect', null, 'inspect'));
-          if (has('miletus-sea') && has('miletus-steam') && has('miletus-ice')) {
-            out.push(mk('propose-arche-water', 'solve', 'K1', 'solve'));
-          } else {
-            out.push(mk('talk-thales', 'talk', null, 'talk'));
-          }
-          out.push(mk('claim-poseidon-myth', 'fallacy', 'K1', 'fallacy'));
-          if (d >= 1) out.push(mk('claim-random-magic', 'fallacy', 'K1', 'fallacy'));
-        } else {
-          out.push(mk('open-chest-color', 'chest', null, 'chest'));
-        }
-        break;
-      case 1:
-        if (!S.chest_ready) {
-          if (!has('heraclitus-flux')) out.push(mk('inspect-heraclitus-river', 'inspect', null, 'inspect'));
-          if (!has('parmenides-being')) out.push(mk('inspect-parmenides-sphere', 'inspect', null, 'inspect'));
-          if (has('heraclitus-flux') && has('parmenides-being')) {
-            out.push(mk('resolve-ferryman-dialectic', 'solve', 'K2', 'solve'));
-          }
-          out.push(mk('fallacy-deny-motion', 'fallacy', 'K2', 'fallacy'));
-          if (d >= 1) out.push(mk('fallacy-chaos-flux', 'fallacy', 'K2', 'fallacy'));
-        } else {
-          out.push(mk('open-chest-16bit', 'chest', null, 'chest'));
-        }
-        break;
-      case 2:
-        if (!has('delphi-inscription')) out.push(mk('inspect-delphi-pillar', 'inspect', null, 'inspect'));
-        if (!has('socrates-elenchus')) out.push(mk('talk-socrates', 'talk', null, 'talk'));
-        if (has('socrates-elenchus')) out.push(mk('apply-elenchus-gorgias', 'solve', 'K3', 'solve'));
-        out.push(mk('buy-sophist-tonic', 'fallacy', 'K3', 'fallacy'));
-        if (d >= 1) out.push(mk('shout-over-sophist', 'fallacy', 'K3', 'fallacy'));
-        break;
-      case 3:
-        if (!has('cave-turn-prisoner')) out.push(mk('turn-prisoner-head', 'talk', null, 'talk'));
-        if (has('cave-turn-prisoner') && !has('cave-fire-puppets')) {
-          out.push(mk('inspect-cave-fire', 'inspect', null, 'inspect'));
-        }
-        if (has('cave-fire-puppets')) out.push(mk('ascend-to-sun-idea', 'solve', 'K4', 'solve'));
-        out.push(mk('worship-wall-shadows', 'fallacy', 'K4', 'fallacy'));
-        if (d >= 1) out.push(mk('claim-fire-is-sun', 'fallacy', 'K4', 'fallacy'));
-        break;
-      case 4:
-        if (!S.chest_ready) {
-          if (!has('aristotle-telos')) {
-            out.push(mk('identify-final-cause', 'solve', 'K6', 'solve'));
-            out.push(mk('fallacy-only-marble', 'fallacy', 'K6', 'fallacy'));
-          }
-          if (!has('aristotle-mean')) {
-            out.push(mk('balance-golden-mean', 'solve', 'K5', 'solve'));
-            out.push(mk('fallacy-recklessness', 'fallacy', 'K5', 'fallacy'));
-            if (d >= 1) out.push(mk('fallacy-cowardice', 'fallacy', 'K5', 'fallacy'));
-          }
-        } else {
-          out.push(mk('open-chest-svga', 'chest', null, 'chest'));
-        }
-        break;
-      case 5:
-        if (!has('ockham-shaved')) {
-          out.push(mk('apply-ockham-razor', 'solve', 'K7', 'solve'));
-          out.push(mk('fallacy-add-angels', 'fallacy', 'K7', 'fallacy'));
-        }
-        if (!S.lens_active) out.push(mk('toggle-doubt-lens', 'lens', null, 'lens'));
-        else out.push(mk('assert-cogito', 'solve', 'K8', 'solve'));
-        out.push(mk('fallacy-trust-melting-wax', 'fallacy', 'K8', 'fallacy'));
-        break;
-      case 6:
-        if (!S.chest_ready) {
-          if (!has('kant-spectacles')) out.push(mk('wear-kant-spectacles', 'lens', null, 'lens'));
-          if (has('kant-spectacles')) out.push(mk('apply-categorical-imperative', 'solve', 'K9', 'solve'));
-          out.push(mk('fallacy-lying-promise-profit', 'fallacy', 'K9', 'fallacy'));
-          if (d >= 1) out.push(mk('fallacy-naive-realism', 'fallacy', 'K9', 'fallacy'));
-        } else {
-          out.push(mk('open-chest-3d', 'chest', null, 'chest'));
-        }
-        break;
-      default:
-        if (!S.modern_monuments.includes('nietzsche')) out.push(mk('explore-3d-nietzsche', 'inspect', null, 'inspect'));
-        if (!S.modern_monuments.includes('wittgenstein')) out.push(mk('explore-3d-wittgenstein', 'inspect', null, 'inspect'));
-        if (!S.modern_monuments.includes('sartre')) out.push(mk('explore-3d-sartre', 'inspect', null, 'inspect'));
-        if (S.modern_monuments.length >= 3) out.push(mk('affirm-existential-choice', 'solve', 'K10', 'solve'));
-        out.push(mk('fallacy-bad-faith', 'fallacy', 'K10', 'fallacy'));
-        break;
+    if (st.scene_idx === 1 && maxI >= 2) out.push('move-to-ephesus');
+    if (st.scene_idx === 2) { out.push('move-to-miletus', 'move-to-agora'); }
+    if (st.scene_idx === 3) {
+      out.push('move-to-ephesus', 'move-to-cave', 'move-to-lyceum');
+      if (maxI >= 4) out.push('move-to-study');
     }
-    out.push(mk('ponder-wait', 'idle', null, 'idle', true));
+    if (st.scene_idx === 4) out.push('move-to-agora');
+    if (st.scene_idx === 5) out.push('move-to-agora');
+    if (st.scene_idx === 6) out.push('move-to-agora', 'move-to-kant');
+    if (st.scene_idx === 7) {
+      out.push('move-to-study');
+      if (maxI >= 5) out.push('move-to-modern');
+    }
+    if (st.scene_idx === 8 && st.scenario === 'full-evolution') out.push('move-to-kant');
     return out;
   }
 
-  function apply(S, act) {
-    const id = typeof act === 'string' ? act : act.id;
-    S._reward = 0;
-    S.events = [];
-    switch (id) {
-      case 'inspect-sea':
-        addUnique(S.discovered, 'miletus-sea');
-        S.score += 5;
-        S._reward = 0.05;
+  function actions(st) {
+    if (st.status !== 'playing') return [];
+    const list = [];
+    const push = (id, type, rule, idle) => {
+      const a = { id, type };
+      if (rule) a.rule_id = rule;
+      if (idle) a.idle = true;
+      list.push(a);
+    };
+    const maxI = eraIndex(st.max_unlocked_era);
+    if (st.scene_idx === 1 && has(st.solved_scenes, 1) && maxI < 2) push('open-chest-color', 'chest');
+    else if (st.scene_idx >= 2 && st.scene_idx <= 5 && ancientSolvedCount(st) >= 2 && maxI < 3) push('open-chest-16bit', 'chest');
+    else if (st.scene_idx >= 2 && st.scene_idx <= 5 && ancientSolvedCount(st) >= 4 && st.scenario === 'full-evolution' && maxI < 4) push('open-chest-svga', 'chest');
+    else if (st.scene_idx >= 6 && st.scene_idx <= 7 && has(st.solved_scenes, 6) && has(st.solved_scenes, 7) && maxI < 5) push('open-chest-3d', 'chest');
+
+    const d = st.difficulty;
+    switch (st.scene_idx) {
+      case 0:
+        if (!has(st.discovered, 'office-window')) push('inspect-office-window', 'inspect');
+        if (!has(st.discovered, 'office-board')) push('inspect-office-board', 'inspect');
+        if (!has(st.discovered, 'office-apo')) push('talk-office-apo', 'talk');
+        push('take-logos-pill', 'solve');
         break;
-      case 'inspect-steam':
-        addUnique(S.discovered, 'miletus-steam');
-        S.score += 5;
-        S._reward = 0.05;
+      case 1:
+        if (!has(st.solved_scenes, 1)) {
+          if (!has(st.discovered, 'sea')) push('inspect-sea', 'inspect', 'K1');
+          if (!has(st.discovered, 'ice')) push('inspect-ice', 'inspect', 'K1');
+          if (!has(st.discovered, 'steam')) push('inspect-steam', 'inspect', 'K1');
+          if (st.turn < 80) push('talk-thales', 'talk', 'K1');
+          if (has(st.discovered, 'sea') && has(st.discovered, 'steam') && has(st.discovered, 'ice')) push('propose-arche-water', 'solve', 'K1');
+          push('claim-poseidon-myth', 'fallacy', 'K1');
+          if (d >= 1) push('claim-random-magic', 'fallacy', 'K1');
+        }
         break;
-      case 'inspect-ice':
-        addUnique(S.discovered, 'miletus-ice');
-        S.score += 5;
-        S._reward = 0.05;
+      case 2:
+        if (!has(st.solved_scenes, 2)) {
+          if (!has(st.discovered, 'heraclitus')) push('inspect-heraclitus-river', 'inspect', 'K2');
+          if (!has(st.discovered, 'parmenides')) push('inspect-parmenides-sphere', 'inspect', 'K2');
+          if (has(st.discovered, 'heraclitus') && has(st.discovered, 'parmenides')) push('resolve-ferryman-dialectic', 'solve', 'K2');
+          else if (st.turn < 80) push('talk-ferryman', 'talk', 'K2');
+          push('fallacy-deny-motion', 'fallacy', 'K2');
+          if (d >= 1) push('fallacy-chaos-flux', 'fallacy', 'K2');
+        }
         break;
-      case 'talk-thales':
-        if (S.turn >= 55) applyFallacy(S, '탐구 정체 오류 (시간 초과)');
+      case 3:
+        if (!has(st.solved_scenes, 3)) {
+          if (!has(st.discovered, 'delphi')) push('inspect-delphi-pillar', 'inspect', 'K3');
+          if (!has(st.discovered, 'socrates-talked')) push('talk-socrates', 'talk', 'K3');
+          if (has(st.discovered, 'delphi') && has(st.discovered, 'socrates-talked')) push('apply-elenchus-gorgias', 'solve', 'K3');
+          push('buy-sophist-tonic', 'fallacy', 'K3');
+          if (d >= 1) push('shout-over-sophist', 'fallacy', 'K3');
+        }
         break;
+      case 4:
+        if (!has(st.solved_scenes, 4)) {
+          if (!has(st.discovered, 'turned-head')) push('turn-prisoner-head', 'inspect', 'K4');
+          if (!has(st.discovered, 'cave-fire')) push('inspect-cave-fire', 'inspect', 'K4');
+          if (has(st.discovered, 'turned-head') && has(st.discovered, 'cave-fire')) push('ascend-to-sun-idea', 'solve', 'K4');
+          else if (st.turn < 80) push('talk-plato', 'talk', 'K4');
+          push('worship-wall-shadows', 'fallacy', 'K4');
+          if (d >= 1) push('claim-fire-is-sun', 'fallacy', 'K4');
+        }
+        break;
+      case 5:
+        if (!has(st.solved_scenes, 5)) {
+          if (!has(st.discovered, 'final-cause')) {
+            push('identify-final-cause', 'solve', 'K5');
+            push('fallacy-only-marble', 'fallacy', 'K5');
+          } else {
+            push('balance-golden-mean', 'solve', 'K6');
+            push('fallacy-recklessness', 'fallacy', 'K6');
+            if (d >= 1) push('fallacy-cowardice', 'fallacy', 'K6');
+          }
+          if (st.turn < 80) push('talk-aristotle', 'talk', 'K5');
+        }
+        break;
+      case 6:
+        if (!has(st.solved_scenes, 6)) {
+          if (!has(st.discovered, 'ockham-done')) {
+            push('apply-ockham-razor', 'solve', 'K7');
+            push('fallacy-add-angels', 'fallacy', 'K7');
+          }
+          if (!has(st.discovered, 'doubt-lens')) push('toggle-doubt-lens', 'lens', 'K8');
+          if (has(st.discovered, 'ockham-done') && has(st.discovered, 'doubt-lens')) push('assert-cogito', 'solve', 'K8');
+          else if (st.turn < 80) push('talk-descartes', 'talk', 'K8');
+          push('fallacy-trust-melting-wax', 'fallacy', 'K8');
+        }
+        break;
+      case 7:
+        if (!has(st.solved_scenes, 7)) {
+          if (!has(st.discovered, 'kant-spectacles')) push('wear-kant-spectacles', 'lens', 'K9');
+          if (has(st.discovered, 'kant-spectacles')) push('apply-categorical-imperative', 'solve', 'K9');
+          else if (st.turn < 80) push('talk-kant', 'talk', 'K9');
+          push('fallacy-lying-promise-profit', 'fallacy', 'K9');
+          if (d >= 1) push('fallacy-naive-realism', 'fallacy', 'K9');
+        }
+        break;
+      default:
+        if (!has(st.modern_monuments, 'nietzsche')) push('explore-3d-nietzsche', 'inspect', 'K10');
+        if (!has(st.modern_monuments, 'wittgenstein')) push('explore-3d-wittgenstein', 'inspect', 'K10');
+        if (!has(st.modern_monuments, 'sartre')) push('explore-3d-sartre', 'inspect', 'K10');
+        if (st.modern_monuments.length >= 3) {
+          push('affirm-existential-choice', 'solve', 'K10');
+        }
+        push('fallacy-bad-faith', 'fallacy', 'K10');
+        break;
+    }
+
+    for (const ex of roomExits(st)) push(ex, 'travel');
+    push('ponder-wait', 'idle', null, true);
+    return list;
+  }
+
+  function markSolved(st, idx) {
+    if (!has(st.solved_scenes, idx)) {
+      st.solved_scenes.push(idx);
+      if (st.difficulty === 0) {
+        const heal = idx >= 4 ? 5 : 4;
+        st.lucidity = Math.min(st.max_lucidity, st.lucidity + heal);
+      }
+    }
+    refreshChest(st);
+  }
+
+  function penalize(st, cause) {
+    st.lucidity = Math.max(0, st.lucidity - 1);
+    st.rule_violations += 1;
+    st.last_outcome = 'fallacy';
+    st._reward = -1;
+    if (st.lucidity <= 0) {
+      st.status = 'lost';
+      st.loss_cause = cause;
+    }
+  }
+
+  function checkPart1Win(st) {
+    if (st.scenario === 'ancient-part1' && ancientSolvedCount(st) >= 4) {
+      st.status = 'won';
+      st._reward = 5;
+    }
+  }
+
+  function step(prev, action) {
+    const aid = typeof action === 'string' ? action : action && action.id;
+    const st = JSON.parse(JSON.stringify(prev));
+    if (st.status !== 'playing') return st;
+    const legal = actions(st);
+    if (!legal.some((a) => a.id === aid)) return st;
+
+    st.turn += 1;
+    st.pose_rev = (st.pose_rev + 1) >>> 0;
+    st.last_action_id = aid;
+    st._reward = 0;
+
+    // Navigation reward for 1-step greedy lookahead (only guides leaving an already-solved room toward unsolved frontier)
+    const isCurrentSolved = has(st.solved_scenes, st.scene_idx);
+    const travelReward = (targetIdx) => {
+      if (!has(st.solved_scenes, targetIdx)) return isCurrentSolved ? 0.25 : 0.05;
+      if (isCurrentSolved && targetIdx === 3 && [2, 4, 5].includes(st.scene_idx) && (!has(st.solved_scenes, 6) || ancientSolvedCount(st) < 4)) return 0.12;
+      return 0;
+    };
+    const hesTurn = st.difficulty === 0 ? (st.scenario === 'full-evolution' ? 235 : 124) : 55;
+    const guardLoop = () => { if (st.turn >= hesTurn) penalize(st, 'hesitation-timeout'); };
+    switch (aid) {
+      case 'move-to-miletus': st._reward = travelReward(1); enterScene(st, 1, 0.86); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-ephesus': st._reward = travelReward(2); enterScene(st, 2, st.scene_idx === 1 ? 0.14 : 0.86); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-agora': st._reward = travelReward(3); enterScene(st, 3, 0.24); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-cave': st._reward = travelReward(4); enterScene(st, 4, 0.14); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-lyceum': st._reward = travelReward(5); enterScene(st, 5, 0.14); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-study': st._reward = travelReward(6); enterScene(st, 6, 0.14); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-kant': st._reward = travelReward(7); enterScene(st, 7, 0.14); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+      case 'move-to-modern': st._reward = travelReward(8); enterScene(st, 8, 0.50); if (st.turn >= hesTurn + 10) penalize(st, 'hesitation-timeout'); break;
+
+      case 'inspect-office-window': addUnique(st.discovered, 'office-window'); st.score += 10; st._reward = 0.2; break;
+      case 'inspect-office-board': addUnique(st.discovered, 'office-board'); st.score += 10; st._reward = 0.2; break;
+      case 'talk-office-apo': addUnique(st.discovered, 'office-apo'); st.score += 10; st._reward = 0.2; break;
+      case 'take-logos-pill':
+        addUnique(st.discovered, 'logos-pill');
+        st.score += 30; st.rule_follows += 1; st._reward = 1;
+        markSolved(st, 0);
+        if (eraIndex(st.max_unlocked_era) < 1) { st.max_unlocked_era = '8bit-bw'; st.evolved_count = Math.max(st.evolved_count, 1); }
+        enterScene(st, 1, 0.20);
+        break;
+
+      case 'inspect-sea': addUnique(st.discovered, 'sea'); st.score += 15; st._reward = 0.3; break;
+      case 'inspect-steam': addUnique(st.discovered, 'steam'); st.score += 15; st._reward = 0.3; break;
+      case 'inspect-ice': addUnique(st.discovered, 'ice'); st.score += 15; st._reward = 0.3; break;
+      case 'talk-thales': guardLoop(); break;
       case 'propose-arche-water':
-        addUnique(S.inventory, 'arche-water');
-        markSolved(S, 0);
-        S.chest_ready = true;
-        S.score += 20;
-        S.rule_follows += 1;
-        S._reward = 0.2;
-        S.events.push('solved:K1', 'chest-spawn:1');
+        addUnique(st.inventory, 'arche-water');
+        st.score += 100; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 1);
         break;
-      case 'claim-poseidon-myth':
-        applyFallacy(S, '신화적 설명 오류 (K1)');
-        break;
-      case 'claim-random-magic':
-        applyFallacy(S, '원인 없는 우연 오류 (K1)');
-        break;
+      case 'claim-poseidon-myth': penalize(st, 'mythic-personification'); break;
+      case 'claim-random-magic': penalize(st, 'causeless-magic'); break;
       case 'open-chest-color':
-        S.evolved_count = 1;
-        S.score += 15;
-        S._reward = 0.15;
-        enterScene(S, 1);
-        S.events.push('evolve:8bit-color');
+        if (eraIndex(st.max_unlocked_era) < 2) st.max_unlocked_era = '8bit-color';
+        st.evolved_count = Math.max(st.evolved_count, 2);
+        st.era = effectiveEra(st, st.scene_idx);
+        st.chest_ready = false; st.score += 50; st._reward = 1;
+        if (st.difficulty === 0) st.lucidity = st.max_lucidity;
         break;
-      case 'inspect-heraclitus-river':
-        addUnique(S.discovered, 'heraclitus-flux');
-        S.score += 6;
-        S._reward = 0.05;
-        break;
-      case 'inspect-parmenides-sphere':
-        addUnique(S.discovered, 'parmenides-being');
-        S.score += 6;
-        S._reward = 0.05;
-        break;
+
+      case 'inspect-heraclitus-river': addUnique(st.discovered, 'heraclitus'); st.score += 20; st._reward = 0.4; break;
+      case 'inspect-parmenides-sphere': addUnique(st.discovered, 'parmenides'); st.score += 20; st._reward = 0.4; break;
+      case 'talk-ferryman': guardLoop(); break;
       case 'resolve-ferryman-dialectic':
-        addUnique(S.inventory, 'flux-and-being');
-        markSolved(S, 1);
-        S.chest_ready = true;
-        S.score += 22;
-        S.rule_follows += 1;
-        S._reward = 0.2;
-        S.events.push('solved:K2', 'chest-spawn:2');
+        addUnique(st.inventory, 'flux-and-being');
+        st.score += 110; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 2); checkPart1Win(st);
         break;
-      case 'fallacy-deny-motion':
-        applyFallacy(S, '극단적 부동 오류 (K2)');
-        break;
-      case 'fallacy-chaos-flux':
-        applyFallacy(S, '극단적 유전 오류 (K2)');
-        break;
-      case 'open-chest-16bit':
-        S.evolved_count = 2;
-        S.score += 18;
-        S._reward = 0.15;
-        enterScene(S, 2);
-        S.events.push('evolve:16bit-scumm');
-        break;
-      case 'inspect-delphi-pillar':
-        addUnique(S.discovered, 'delphi-inscription');
-        S.score += 6;
-        S._reward = 0.05;
-        break;
-      case 'talk-socrates':
-        addUnique(S.discovered, 'socrates-elenchus');
-        addUnique(S.inventory, 'elenchus');
-        S.score += 8;
-        S._reward = 0.08;
-        break;
+      case 'fallacy-deny-motion': penalize(st, 'extreme-immobility'); break;
+      case 'fallacy-chaos-flux': penalize(st, 'chaotic-flux'); break;
+
+      case 'inspect-delphi-pillar': addUnique(st.discovered, 'delphi'); st.score += 20; st._reward = 0.4; break;
+      case 'talk-socrates': addUnique(st.discovered, 'socrates-talked'); addUnique(st.inventory, 'socratic-ignorance'); st.score += 20; st._reward = 0.4; break;
       case 'apply-elenchus-gorgias':
-        addUnique(S.inventory, 'socratic-ignorance');
-        markSolved(S, 2);
-        S.score += 24;
-        S.rule_follows += 1;
-        S._reward = 0.25;
-        S.events.push('solved:K3');
-        enterScene(S, 3);
+        addUnique(st.inventory, 'elenchus');
+        st.score += 120; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 3); checkPart1Win(st);
         break;
-      case 'buy-sophist-tonic':
-        applyFallacy(S, '소피스트 수사학 오류 (K3)');
-        break;
-      case 'shout-over-sophist':
-        applyFallacy(S, '힘의 호소 오류 (K3)');
-        break;
-      case 'turn-prisoner-head':
-        addUnique(S.discovered, 'cave-turn-prisoner');
-        S.score += 8;
-        S._reward = 0.08;
-        break;
-      case 'inspect-cave-fire':
-        addUnique(S.discovered, 'cave-fire-puppets');
-        S.score += 8;
-        S._reward = 0.08;
-        break;
+      case 'buy-sophist-tonic': penalize(st, 'sophist-rhetoric'); break;
+      case 'shout-over-sophist': penalize(st, 'ad-baculum'); break;
+
+      case 'turn-prisoner-head': addUnique(st.discovered, 'turned-head'); st.score += 20; st._reward = 0.4; break;
+      case 'inspect-cave-fire': addUnique(st.discovered, 'cave-fire'); st.score += 20; st._reward = 0.4; break;
+      case 'talk-plato': guardLoop(); break;
       case 'ascend-to-sun-idea':
-        addUnique(S.inventory, 'form-of-good');
-        markSolved(S, 3);
-        S.score += 24;
-        S.rule_follows += 1;
-        S._reward = 0.25;
-        S.events.push('solved:K4');
-        enterScene(S, 4);
+        addUnique(st.inventory, 'form-of-good');
+        st.score += 130; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 4); checkPart1Win(st);
         break;
-      case 'worship-wall-shadows':
-        applyFallacy(S, '동굴 그림자 고착 오류 (K4)');
-        break;
-      case 'claim-fire-is-sun':
-        applyFallacy(S, '모닥불 절대화 오류 (K4)');
-        break;
-      case 'identify-final-cause':
-        addUnique(S.discovered, 'aristotle-telos');
-        S.score += 14;
-        S.rule_follows += 1;
-        S._reward = 0.15;
-        S.events.push('solved:K6');
-        if (S.discovered.includes('aristotle-mean')) {
-          addUnique(S.inventory, 'telos-and-mean');
-          markSolved(S, 4);
-          S.chest_ready = true;
-          S.events.push('chest-spawn:3');
-        }
-        break;
-      case 'fallacy-only-marble':
-        applyFallacy(S, '질료인 환원 오류 (K6)');
-        break;
+      case 'worship-wall-shadows': penalize(st, 'shadow-fixation'); break;
+      case 'claim-fire-is-sun': penalize(st, 'fire-mistaken-for-sun'); break;
+
+      case 'talk-aristotle': guardLoop(); break;
+      case 'identify-final-cause': addUnique(st.discovered, 'final-cause'); st.score += 70; st.rule_follows += 1; st._reward = 1; break;
       case 'balance-golden-mean':
-        addUnique(S.discovered, 'aristotle-mean');
-        S.score += 16;
-        S.rule_follows += 1;
-        S._reward = 0.15;
-        S.events.push('solved:K5');
-        if (S.discovered.includes('aristotle-telos')) {
-          addUnique(S.inventory, 'telos-and-mean');
-          markSolved(S, 4);
-          S.chest_ready = true;
-          S.events.push('chest-spawn:3');
-        }
+        addUnique(st.inventory, 'telos-and-mean');
+        st.score += 90; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 5); checkPart1Win(st);
         break;
-      case 'fallacy-recklessness':
-        applyFallacy(S, '만용(과잉) 오류 (K5)');
-        break;
-      case 'fallacy-cowardice':
-        applyFallacy(S, '비겁(결핍) 오류 (K5)');
+      case 'fallacy-only-marble': penalize(st, 'material-reductionism'); break;
+      case 'fallacy-recklessness': penalize(st, 'excess-recklessness'); break;
+      case 'fallacy-cowardice': penalize(st, 'deficiency-cowardice'); break;
+
+      case 'open-chest-16bit':
+        if (eraIndex(st.max_unlocked_era) < 3) st.max_unlocked_era = '16bit-scumm';
+        st.evolved_count = Math.max(st.evolved_count, 3);
+        st.era = effectiveEra(st, st.scene_idx);
+        st.score += 60; st._reward = 1;
+        if (st.difficulty === 0) st.lucidity = st.max_lucidity;
+        refreshChest(st);
         break;
       case 'open-chest-svga':
-        S.evolved_count = 3;
-        S.score += 20;
-        if (S.scenario === 'ancient-part1') {
-          S.status = 'won';
-          S.era = 'svga-painterly';
-          S._reward = 1;
-          S.events.push('won:ancient-part1');
-        } else {
-          S._reward = 0.2;
-          enterScene(S, 5);
-          S.events.push('evolve:svga-painterly');
-        }
+        if (eraIndex(st.max_unlocked_era) < 4) st.max_unlocked_era = 'svga-painterly';
+        st.evolved_count = Math.max(st.evolved_count, 4);
+        st.score += 80; st._reward = 1;
+        if (st.difficulty === 0) st.lucidity = st.max_lucidity;
+        enterScene(st, 6, 0.14);
         break;
-      case 'apply-ockham-razor':
-        addUnique(S.discovered, 'ockham-shaved');
-        addUnique(S.inventory, 'ockham-razor');
-        S.score += 18;
-        S.rule_follows += 1;
-        S._reward = 0.18;
-        S.events.push('solved:K7');
-        break;
-      case 'fallacy-add-angels':
-        applyFallacy(S, '과잉 가설 오류 (K7)');
-        break;
-      case 'toggle-doubt-lens':
-        S.lens_active = true;
-        S.score += 8;
-        S._reward = 0.08;
-        S.events.push('lens:doubt');
-        break;
+
+      case 'apply-ockham-razor': addUnique(st.discovered, 'ockham-done'); addUnique(st.inventory, 'ockham-razor'); st.score += 90; st.rule_follows += 1; st._reward = 1.2; break;
+      case 'toggle-doubt-lens': addUnique(st.discovered, 'doubt-lens'); st.lens_active = true; st.score += 30; st._reward = 0.5; break;
+      case 'talk-descartes': guardLoop(); break;
       case 'assert-cogito':
-        addUnique(S.inventory, 'cogito');
-        markSolved(S, 5);
-        S.score += 24;
-        S.rule_follows += 1;
-        S._reward = 0.25;
-        S.events.push('solved:K8');
-        enterScene(S, 6);
+        addUnique(st.inventory, 'cogito');
+        st.score += 130; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 6);
         break;
-      case 'fallacy-trust-melting-wax':
-        applyFallacy(S, '감각 독단 오류 (K8)');
-        break;
-      case 'wear-kant-spectacles':
-        addUnique(S.discovered, 'kant-spectacles');
-        S.lens_active = true;
-        S.score += 10;
-        S._reward = 0.1;
-        S.events.push('lens:kant');
-        break;
+      case 'fallacy-add-angels': penalize(st, 'unnecessary-entities'); break;
+      case 'fallacy-trust-melting-wax': penalize(st, 'naive-sensory-trust'); break;
+
+      case 'wear-kant-spectacles': addUnique(st.discovered, 'kant-spectacles'); st.lens_active = true; st.score += 35; st._reward = 0.5; break;
+      case 'talk-kant': guardLoop(); break;
       case 'apply-categorical-imperative':
-        addUnique(S.inventory, 'categorical-imperative');
-        markSolved(S, 6);
-        S.chest_ready = true;
-        S.score += 24;
-        S.rule_follows += 1;
-        S._reward = 0.25;
-        S.events.push('solved:K9', 'chest-spawn:4');
+        addUnique(st.inventory, 'categorical-imperative');
+        st.score += 140; st.rule_follows += 1; st._reward = 2;
+        markSolved(st, 7);
         break;
-      case 'fallacy-lying-promise-profit':
-        applyFallacy(S, '가언명령 이익 오류 (K9)');
-        break;
-      case 'fallacy-naive-realism':
-        applyFallacy(S, '소박 실재론 오류 (K9)');
-        break;
+      case 'fallacy-lying-promise-profit': penalize(st, 'lying-promise-contradiction'); break;
+      case 'fallacy-naive-realism': penalize(st, 'naive-realism'); break;
+
       case 'open-chest-3d':
-        S.evolved_count = 4;
-        S.score += 25;
-        S._reward = 0.25;
-        enterScene(S, 7);
-        S.events.push('evolve:3d-webgl');
+        st.max_unlocked_era = '3d-webgl';
+        st.evolved_count = 5;
+        st.chest_ready = false; st.score += 100; st._reward = 1.5;
+        if (st.difficulty === 0) st.lucidity = st.max_lucidity;
+        enterScene(st, 8, 0.50);
         break;
-      case 'explore-3d-nietzsche':
-        addUnique(S.modern_monuments, 'nietzsche');
-        S.score += 10;
-        S._reward = 0.1;
-        S.events.push('3d:nietzsche');
-        break;
-      case 'explore-3d-wittgenstein':
-        addUnique(S.modern_monuments, 'wittgenstein');
-        S.score += 10;
-        S._reward = 0.1;
-        S.events.push('3d:wittgenstein');
-        break;
-      case 'explore-3d-sartre':
-        addUnique(S.modern_monuments, 'sartre');
-        S.score += 10;
-        S._reward = 0.1;
-        S.events.push('3d:sartre');
-        break;
+
+      case 'explore-3d-nietzsche': addUnique(st.modern_monuments, 'nietzsche'); st.score += 45; st._reward = 0.8; break;
+      case 'explore-3d-wittgenstein': addUnique(st.modern_monuments, 'wittgenstein'); st.score += 45; st._reward = 0.8; break;
+      case 'explore-3d-sartre': addUnique(st.modern_monuments, 'sartre'); st.score += 45; st._reward = 0.8; break;
       case 'affirm-existential-choice':
-        addUnique(S.inventory, 'modern-trio');
-        markSolved(S, 7);
-        S.score += 30;
-        S.rule_follows += 1;
-        S.status = 'won';
-        S._reward = 1;
-        S.events.push('solved:K10', 'won:full-evolution');
+        addUnique(st.inventory, 'existential-choice');
+        st.score += 200; st.rule_follows += 1; st._reward = 5;
+        markSolved(st, 8);
+        st.status = 'won';
         break;
-      case 'fallacy-bad-faith':
-        applyFallacy(S, '자기기만(본질 핑계) 오류 (K10)');
-        break;
+      case 'fallacy-bad-faith': penalize(st, 'bad-faith'); break;
       case 'ponder-wait':
-      default:
-        if (S.turn >= 55) {
-          applyFallacy(S, '탐구 정체 오류 (시간 초과)');
-        }
+        if (st.turn >= hesTurn) penalize(st, 'hesitation-timeout');
         break;
     }
+    return st;
   }
 
-  function progress(S) {
-    if (S.status === 'won') return 1;
-    if (S.scenario === 'ancient-part1') {
-      const base = Math.min(4, S.scene_idx) / 5;
-      const sub = S.chest_ready ? 0.16 : Math.min(0.14, S.discovered.length * 0.02);
-      return Math.min(0.99, base + sub);
-    }
-    if (S.scenario === 'modern-demo') {
-      return Math.min(0.99, S.modern_monuments.length / 4);
-    }
-    const base = S.scene_idx / 8;
-    const sub = S.chest_ready ? 0.1 : S.scene_idx === 7 ? S.modern_monuments.length * 0.03 : 0.03;
-    return Math.min(0.99, base + sub);
-  }
-
-  function observe(S) {
-    const legal = actions(S).map((a) => a.id);
-    const meta = SCENES[S.scene_idx] || SCENES[0];
+  function observe(st) {
+    const m = SCENES[st.scene_idx];
     return {
-      scenario: S.scenario,
-      difficulty: S.difficulty,
-      scene_id: S.scene_id,
-      scene_index: S.scene_idx,
-      era: S.era,
-      part: S.part,
-      turn: S.turn,
-      lucidity: S.lucidity,
-      max_lucidity: S.max_lucidity,
-      score: S.score,
-      status: S.status,
-      chest_ready: S.chest_ready,
-      lens_active: S.lens_active,
-      clue_count: S.discovered.length,
-      discovered: S.discovered.slice(),
-      inventory: S.inventory.slice(),
-      modern_monuments: S.modern_monuments.slice(),
-      active_prompt_topic: meta.rules,
-      current_variant: S.scene_variants[S.scene_idx] || 0,
-      legal_action_ids: legal,
+      scenario: st.scenario,
+      difficulty: st.difficulty,
+      scene_id: st.scene_id,
+      scene_index: st.scene_idx,
+      era: st.era,
+      part: st.part,
+      turn: st.turn,
+      lucidity: st.lucidity,
+      max_lucidity: st.max_lucidity,
+      score: st.score,
+      status: st.status,
+      chest_ready: st.chest_ready,
+      lens_active: st.lens_active,
+      clue_count: st.discovered.length,
+      discovered: st.discovered.slice(),
+      inventory: st.inventory.slice(),
+      modern_monuments: st.modern_monuments.slice(),
+      active_prompt_topic: m.topic,
+      current_variant: st.scene_variants[st.scene_idx] || 0,
+      legal_action_ids: actions(st).map((a) => a.id),
     };
   }
 
-  window.GAME_RULES = {
-    init(seed, tools) {
-      return buildInitial(seed, 1, 'full-evolution', tools);
+  function progress(st) {
+    if (st.status === 'won') return 1;
+    const target = st.scenario === 'full-evolution' ? 9 : st.scenario === 'ancient-part1' ? 6 : 4;
+    const done = st.scenario === 'modern-demo' ? st.modern_monuments.length : st.solved_scenes.length;
+    return Math.min(0.99, done / target);
+  }
+
+  const R = {
+    SCENES,
+    ERAS,
+    initial,
+    actions,
+    step,
+    observe,
+    progress,
+    status: (st) => st.status,
+    phase: (st) => st.scene_id,
+    reward: (st) => st._reward || 0,
+  };
+  root.PHILOSOPHER_RULES = R;
+
+  // Game-Anything GAKernel interface (window.GAME_RULES)
+  root.GAME_RULES = {
+    init(seed) {
+      return initial(seed, 1, 'full-evolution');
+    },
+    actions(S) {
+      return actions(S);
+    },
+    apply(S, act) {
+      const next = step(S, act);
+      const keepTurn = S.turn;
+      Object.assign(S, next);
+      // GAKernel increments S.turn right after apply()
+      S.turn = keepTurn;
+      return S;
     },
     status(S) {
       return S.status;
     },
-    actions,
-    apply,
-    progress,
+    progress(S) {
+      return progress(S);
+    },
     phase(S) {
       return S.scene_id;
     },
     tags(S, act) {
-      const out = [];
-      if (act && act._rule) {
-        if (act._kind === 'solve') out.push(act._rule + ':follow');
-        if (act._kind === 'fallacy') out.push(act._rule + ':violate');
+      const t = [];
+      if (act && act.rule_id) {
+        if (act.type === 'solve') t.push(act.rule_id + ':follow');
+        else if (act.type === 'fallacy') t.push(act.rule_id + ':violate');
       }
-      out.push('content:' + S.scene_id);
-      return out;
+      t.push('content:' + S.scene_id);
+      return t;
     },
     env: {
-      observe,
-      reward(S) {
-        return S._reward || 0;
-      },
-      task({ difficulty, scenario }, random) {
-        const variants = [];
-        for (let i = 0; i < 8; i += 1) variants.push(Math.floor(random() * 3));
+      task(descriptor) {
         return {
-          difficulty: difficulty ?? 1,
-          scenario: scenario || 'full-evolution',
-          variants,
+          seed: descriptor.seed,
+          difficulty: descriptor.difficulty ?? 1,
+          scenario: descriptor.scenario || 'full-evolution',
         };
       },
       setup(S, task) {
-        const spec = task.spec;
-        const diff = Math.max(0, Math.min(2, spec.difficulty ?? 1));
-        const sc = spec.scenario || 'full-evolution';
-        const maxL = MAX_LUCIDITY[diff];
-        const startIdx = sc === 'modern-demo' ? 7 : 0;
-        const meta = SCENES[startIdx];
-        S.difficulty = diff;
-        S.scenario = sc;
-        S.scene_idx = startIdx;
-        S.scene_id = meta.id;
-        S.part = meta.part;
-        S.era = meta.era;
-        S.lucidity = maxL;
-        S.max_lucidity = maxL;
-        S.evolved_count = startIdx === 7 ? 4 : 0;
-        S.scene_variants = spec.variants.slice();
-        S.inventory =
-          sc === 'modern-demo'
-            ? [
-                'arche-water',
-                'flux-and-being',
-                'elenchus',
-                'form-of-good',
-                'telos-and-mean',
-                'ockham-razor',
-                'cogito',
-                'categorical-imperative',
-              ]
-            : [];
-        S.events = ['scene:' + meta.id];
+        const spec = task.spec || task;
+        const fresh = initial(spec.seed, spec.difficulty, spec.scenario);
+        Object.assign(S, fresh);
+        return S;
+      },
+      observe(S) {
+        return observe(S);
+      },
+      reward(S) {
+        return S._reward || 0;
       },
       verify(S) {
         if (S.status === 'playing') return null;
@@ -606,10 +557,17 @@
       },
       counterfactual(S) {
         const alt = JSON.parse(JSON.stringify(S));
-        const nextIdx = (S.scene_idx + 1) % 8;
-        alt.scene_variants[nextIdx] = (alt.scene_variants[nextIdx] + 1) % 3;
+        for (let i = 0; i < alt.scene_variants.length; i++) {
+          if (i !== alt.scene_idx) {
+            alt.scene_variants[i] = (alt.scene_variants[i] + 1) % 3;
+          }
+        }
         return [alt];
       },
     },
   };
-})();
+  if (typeof window !== 'undefined') {
+    window.PHILOSOPHER_RULES = R;
+    window.GAME_RULES = root.GAME_RULES;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,4 +1,4 @@
-use crate::content::{d, evolution_ceremony, intro_dialogue, SCENES};
+use crate::content::{d, evolution_ceremony, intro_dialogue, pchoice, pline, SCENES};
 use crate::model::*;
 
 /// Mulberry32 deterministic PRNG matching Game-Anything kernel semantics.
@@ -26,25 +26,24 @@ impl PhilosopherEngine {
     fn build_initial_state(seed: u32, difficulty: u8, scenario: Scenario) -> GameState {
         let safe_seed = if seed == 0 { 1 } else { seed };
         let mut rng_state = safe_seed.wrapping_mul(2_654_435_761);
-        let mut variants = Vec::with_capacity(8);
-        for _ in 0..8 {
-            let v = (next_rand(&mut rng_state) * 3.0).floor() as u8;
-            variants.push(v);
+        let mut variants = Vec::with_capacity(9);
+        for _ in 0..9 {
+            variants.push((next_rand(&mut rng_state) * 3.0).floor() as u8);
         }
 
         let diff = difficulty.min(2);
         let max_lucidity = match diff {
-            0 => 9,
+            0 => if scenario == Scenario::FullEvolution { 12 } else { 10 },
             1 => 5,
             _ => 3,
         };
 
         let (start_scene, start_era, max_unlocked, initial_inv) = match scenario {
             Scenario::FullEvolution | Scenario::AncientPart1 => {
-                (0usize, Era::Bit8Bw, Era::Bit8Bw, vec![])
+                (0usize, Era::Bit2Mono, Era::Bit2Mono, vec![])
             }
             Scenario::ModernDemo => (
-                7usize,
+                8usize,
                 Era::WebGl3D,
                 Era::WebGl3D,
                 vec![
@@ -78,13 +77,14 @@ impl PhilosopherEngine {
             max_lucidity,
             score: 0,
             status: GameStatus::Playing,
-            active_verb: Verb::Look,
+            active_verb: Verb::Walk,
             selected_concept: None,
             lens_active: false,
             chest_ready: false,
             evolved_count: start_era.index(),
-            duo_x: 0.22,
-            duo_y: 0.72,
+            duo_x: 0.24,
+            duo_y: 0.79,
+            facing: 1,
             pose_rev: 1,
             last_action_id: "start".to_string(),
             last_outcome: "ready".to_string(),
@@ -93,6 +93,7 @@ impl PhilosopherEngine {
             inventory: initial_inv,
             solved_scenes: Vec::new(),
             dialogue: intro,
+            important_dialogue: None,
             rule_note_ko: meta.goal_ko.to_string(),
             rule_note_en: meta.goal_en.to_string(),
             evolution_ceremony: None,
@@ -116,10 +117,11 @@ impl PhilosopherEngine {
     }
 
     pub fn cycle_verb(&mut self) -> Verb {
-        let next = if self.state.era < Era::Bit16Scumm {
+        let next = if self.state.max_unlocked_era < Era::Bit16Scumm {
             match self.state.active_verb {
+                Verb::Walk => Verb::Look,
                 Verb::Look => Verb::Talk,
-                _ => Verb::Look,
+                _ => Verb::Walk,
             }
         } else {
             self.state.active_verb.next()
@@ -139,21 +141,46 @@ impl PhilosopherEngine {
         self.state.evolution_ceremony = None;
     }
 
-    /// Allow revisiting any already-unlocked era/scene from the Evoland Era Jump bar (for exploration/replay).
+    pub fn dismiss_dialogue(&mut self) {
+        self.state.important_dialogue = None;
+    }
+
+    /// Walk Gyeon-yu smoothly to a point on the walkable floor polygon (clamped).
+    pub fn walk_to(&mut self, nx: f32, ny: f32) {
+        let cx = nx.clamp(0.06, 0.94);
+        let cy = ny.clamp(0.66, 0.91);
+        if (cx - self.state.duo_x).abs() > 0.01 {
+            self.state.facing = if cx >= self.state.duo_x { 1 } else { -1 };
+        }
+        self.state.duo_x = cx;
+        self.state.duo_y = cy;
+        self.state.pose_rev = self.state.pose_rev.wrapping_add(1);
+    }
+
+    /// Revisit any already-discovered room cleanly (used by non-spoiler discovered map).
     pub fn jump_to_scene(&mut self, target_scene: usize) -> bool {
         if target_scene >= SCENES.len() {
             return false;
         }
-        let target_era = SCENES[target_scene].era;
-        // Players can always jump to any unlocked era or jump directly to Modern 3D teaser demo!
-        if target_era > self.state.max_unlocked_era && target_scene != 7 {
+        let target_id = SCENES[target_scene].id;
+        let visited = self.state.content_visited.iter().any(|c| c == target_id);
+        let unlocked = self.is_room_unlocked(target_scene);
+        if !visited && !unlocked {
             return false;
         }
-        if target_scene == 7 && self.state.max_unlocked_era < Era::WebGl3D {
-            self.state.max_unlocked_era = Era::WebGl3D;
-        }
-        self.enter_scene(target_scene);
+        self.enter_scene(target_scene, 0.24);
         true
+    }
+
+    fn is_room_unlocked(&self, idx: usize) -> bool {
+        match idx {
+            0 => true,
+            1 => self.state.max_unlocked_era >= Era::Bit8Bw,
+            2 | 3 | 4 | 5 => self.state.max_unlocked_era >= Era::Bit8Color,
+            6 | 7 => self.state.max_unlocked_era >= Era::SvgaPainterly,
+            8 => self.state.max_unlocked_era >= Era::WebGl3D,
+            _ => false,
+        }
     }
 
     fn record_content(&mut self, id: &str) {
@@ -182,860 +209,501 @@ impl PhilosopherEngine {
         }
     }
 
+    fn is_solved(&self, idx: usize) -> bool {
+        self.state.solved_scenes.contains(&idx)
+    }
+
+    fn ancient_coast_solved_count(&self) -> usize {
+        [2usize, 3, 4, 5].iter().filter(|i| self.is_solved(**i)).count()
+    }
+
     fn mark_scene_solved(&mut self, idx: usize) {
         if !self.state.solved_scenes.contains(&idx) {
             self.state.solved_scenes.push(idx);
             if self.state.difficulty == 0 {
-                let heal = if idx >= 4 { 3 } else { 2 };
+                let heal = if idx >= 4 { 5 } else { 4 };
                 self.state.lucidity = (self.state.lucidity + heal).min(self.state.max_lucidity);
+            }
+        }
+        self.refresh_chest_ready();
+    }
+
+    fn refresh_chest_ready(&mut self) {
+        let ready = if self.state.scene_idx == 1 && self.is_solved(1) && self.state.max_unlocked_era < Era::Bit8Color {
+            true
+        } else if (2..=5).contains(&self.state.scene_idx)
+            && self.ancient_coast_solved_count() >= 2
+            && self.state.max_unlocked_era < Era::Bit16Scumm
+        {
+            true
+        } else if (2..=5).contains(&self.state.scene_idx)
+            && self.ancient_coast_solved_count() >= 4
+            && self.state.scenario == Scenario::FullEvolution
+            && self.state.max_unlocked_era < Era::SvgaPainterly
+        {
+            true
+        } else if (6..=7).contains(&self.state.scene_idx)
+            && self.is_solved(6)
+            && self.is_solved(7)
+            && self.state.max_unlocked_era < Era::WebGl3D
+        {
+            true
+        } else {
+            false
+        };
+        self.state.chest_ready = ready;
+    }
+
+    fn effective_era_for_scene(&self, scene_idx: usize) -> Era {
+        if scene_idx == 0 {
+            Era::Bit2Mono
+        } else if scene_idx == 8 {
+            Era::WebGl3D
+        } else {
+            // TRUE EVOLAND: Every revisited room stays upgraded to your highest unlocked 2D era!
+            if self.state.max_unlocked_era >= Era::SvgaPainterly {
+                Era::SvgaPainterly
+            } else {
+                self.state.max_unlocked_era.max(Era::Bit8Bw)
             }
         }
     }
 
-    fn enter_scene(&mut self, next_idx: usize) {
+    fn enter_scene(&mut self, next_idx: usize, spawn_x: f32) {
         let meta = &SCENES[next_idx];
         self.state.scene_idx = next_idx;
         self.state.scene_id = meta.id.to_string();
         self.state.part = meta.part;
-        self.state.era = meta.era;
-        if meta.era > self.state.max_unlocked_era {
-            self.state.max_unlocked_era = meta.era;
-        }
-        self.state.chest_ready = false;
+        self.state.era = self.effective_era_for_scene(next_idx);
+        self.state.duo_x = spawn_x;
+        self.state.duo_y = 0.80;
+        self.state.facing = if spawn_x > 0.5 { -1 } else { 1 };
         self.state.lens_active = false;
-        self.state.duo_x = 0.20;
-        self.state.duo_y = 0.72;
-        self.state.pose_rev += 1;
-        let variant = self.state.scene_variants.get(next_idx).copied().unwrap_or(0);
-        self.state.dialogue = intro_dialogue(next_idx, variant);
+        self.state.important_dialogue = None;
         self.state.rule_note_ko = meta.goal_ko.to_string();
         self.state.rule_note_en = meta.goal_en.to_string();
-        self.state.events.push(format!("scene:{}", meta.id));
+        let variant = self.state.scene_variants.get(next_idx).copied().unwrap_or(0);
+        self.state.dialogue = intro_dialogue(next_idx, variant);
         self.record_content(meta.id);
+        self.refresh_chest_ready();
+        self.state.events.push(format!("scene:{}", meta.id));
     }
 
-    fn apply_fallacy(&mut self, cause_ko: &str, cause_en: &str, lines: Vec<DialogueEntry>) {
+    fn penalize(&mut self, cause_ko: &str, cause_en: &str, bubble_ko: &str, bubble_en: &str) {
         self.state.lucidity = (self.state.lucidity - 1).max(0);
-        self.state.score = (self.state.score - 2).max(0);
         self.state.rule_violations += 1;
         self.state.last_outcome = "fallacy".to_string();
-        self.state.dialogue = lines;
-        self.state.rule_note_ko = format!("⚠️ 철학적 오류 (이성 -1): {}", cause_ko);
-        self.state.rule_note_en = format!("⚠️ Philosophical fallacy (Lucidity -1): {}", cause_en);
-        self.state.events.push("fallacy".to_string());
-
+        self.state.important_dialogue = None;
+        self.state.dialogue = vec![
+            d("아포", "rabbit", "아야! 머리가 띵해! 그건 철학적 함정이었어!", "Ouch! My brain buzzed—that was a fallacy!"),
+            d("견유", "detective", bubble_ko, bubble_en),
+        ];
+        self.state.events.push(format!("fallacy:{}", cause_en));
         if self.state.lucidity <= 0 {
             self.state.status = GameStatus::Lost;
-            self.state.loss_cause = Some(cause_ko.to_string());
-            self.state.events.push("lost:aporia-overload".to_string());
-            self.state.dialogue.push(d(
-                "아포",
-                "rabbit",
-                "으악! 내 머릿속이 궤변으로 과열됐어! 견유, 이성 게이지가 바닥났다고!",
-                "Gah! My brain overheated from sophistry! Gyeonyu, Lucidity hit zero!",
-            ));
-            self.state.dialogue.push(d(
-                "견유",
-                "dog",
-                "괜찮아 아포. 철학은 틀려봐야 진짜로 배우는 법이지. 처음부터 다시 수사하자.",
-                "Relax, Apo. Philosophy starts when your first answer breaks. Let's retry.",
-            ));
+            self.state.loss_cause = Some(format!("{} / {}", cause_ko, cause_en));
+            self.state.events.push("status:lost".to_string());
         }
+    }
+
+    fn reward_solve(&mut self, points: i32, rule_id: &str) {
+        self.state.score += points;
+        self.state.rule_follows += 1;
+        self.state.last_outcome = format!("solved:{}", rule_id);
+        self.state.events.push(format!("rule:{}", rule_id));
+    }
+
+    /// Return spatial room exits for seamless click-to-walk room transitions!
+    pub fn room_exits(&self) -> Vec<RoomExit> {
+        let mut exits = Vec::new();
+        let ancient_open = self.state.max_unlocked_era >= Era::Bit8Color;
+        let bridge_open = self.state.max_unlocked_era >= Era::SvgaPainterly;
+        let modern_open = self.state.max_unlocked_era >= Era::WebGl3D;
+
+        match self.state.scene_idx {
+            1 => {
+                if ancient_open {
+                    exits.push(RoomExit {
+                        action_id: "move-to-ephesus".into(),
+                        target_scene_id: "ephesus-elea".into(),
+                        label_ko: "에페소스 강변 길 →".into(),
+                        label_en: "Ephesus River Road →".into(),
+                        edge: "right".into(),
+                        x: 0.94,
+                        y: 0.78,
+                        unlocked: true,
+                    });
+                }
+            }
+            2 => {
+                exits.push(RoomExit {
+                    action_id: "move-to-miletus".into(),
+                    target_scene_id: "miletus-harbor".into(),
+                    label_ko: "← 밀레토스 항구".into(),
+                    label_en: "← Miletus Harbor".into(),
+                    edge: "left".into(),
+                    x: 0.06,
+                    y: 0.78,
+                    unlocked: true,
+                });
+                exits.push(RoomExit {
+                    action_id: "move-to-agora".into(),
+                    target_scene_id: "athens-agora".into(),
+                    label_ko: "아테네 아고라 →".into(),
+                    label_en: "Athens Agora →".into(),
+                    edge: "right".into(),
+                    x: 0.94,
+                    y: 0.78,
+                    unlocked: true,
+                });
+            }
+            3 => {
+                exits.push(RoomExit {
+                    action_id: "move-to-ephesus".into(),
+                    target_scene_id: "ephesus-elea".into(),
+                    label_ko: "← 에페소스 강변".into(),
+                    label_en: "← Ephesus River".into(),
+                    edge: "left".into(),
+                    x: 0.05,
+                    y: 0.78,
+                    unlocked: true,
+                });
+                exits.push(RoomExit {
+                    action_id: "move-to-cave".into(),
+                    target_scene_id: "plato-cave".into(),
+                    label_ko: "동굴 언덕길 ↑".into(),
+                    label_en: "Cave Hillside ↑".into(),
+                    edge: "up".into(),
+                    x: 0.30,
+                    y: 0.56,
+                    unlocked: true,
+                });
+                exits.push(RoomExit {
+                    action_id: "move-to-lyceum".into(),
+                    target_scene_id: "aristotle-lyceum".into(),
+                    label_ko: "리케이온 정원 →".into(),
+                    label_en: "Lyceum Courtyard →".into(),
+                    edge: "right".into(),
+                    x: 0.77,
+                    y: 0.80,
+                    unlocked: true,
+                });
+                if bridge_open {
+                    exits.push(RoomExit {
+                        action_id: "move-to-study".into(),
+                        target_scene_id: "ockham-descartes-study".into(),
+                        label_ko: "사유의 문 너머 →".into(),
+                        label_en: "Through Gate of Reason →".into(),
+                        edge: "right".into(),
+                        x: 0.91,
+                        y: 0.56,
+                        unlocked: true,
+                    });
+                }
+            }
+            4 => {
+                exits.push(RoomExit {
+                    action_id: "move-to-agora".into(),
+                    target_scene_id: "athens-agora".into(),
+                    label_ko: "← 아테네 아고라".into(),
+                    label_en: "← Athens Agora".into(),
+                    edge: "left".into(),
+                    x: 0.06,
+                    y: 0.80,
+                    unlocked: true,
+                });
+            }
+            5 => {
+                exits.push(RoomExit {
+                    action_id: "move-to-agora".into(),
+                    target_scene_id: "athens-agora".into(),
+                    label_ko: "← 아테네 아고라".into(),
+                    label_en: "← Athens Agora".into(),
+                    edge: "left".into(),
+                    x: 0.06,
+                    y: 0.78,
+                    unlocked: true,
+                });
+            }
+            6 => {
+                exits.push(RoomExit {
+                    action_id: "move-to-agora".into(),
+                    target_scene_id: "athens-agora".into(),
+                    label_ko: "← 아테네 아고라".into(),
+                    label_en: "← Athens Agora".into(),
+                    edge: "left".into(),
+                    x: 0.06,
+                    y: 0.78,
+                    unlocked: true,
+                });
+                exits.push(RoomExit {
+                    action_id: "move-to-kant".into(),
+                    target_scene_id: "kant-clocktower".into(),
+                    label_ko: "쾨니히스베르크 산책로 →".into(),
+                    label_en: "Königsberg Walk →".into(),
+                    edge: "right".into(),
+                    x: 0.94,
+                    y: 0.78,
+                    unlocked: true,
+                });
+            }
+            7 => {
+                exits.push(RoomExit {
+                    action_id: "move-to-study".into(),
+                    target_scene_id: "ockham-descartes-study".into(),
+                    label_ko: "← 데카르트의 서재".into(),
+                    label_en: "← Descartes' Study".into(),
+                    edge: "left".into(),
+                    x: 0.06,
+                    y: 0.78,
+                    unlocked: true,
+                });
+                if modern_open {
+                    exits.push(RoomExit {
+                        action_id: "move-to-modern".into(),
+                        target_scene_id: "modern-cafe-3d".into(),
+                        label_ko: "존재의 문 너머 →".into(),
+                        label_en: "Through Door of Existence →".into(),
+                        edge: "right".into(),
+                        x: 0.88,
+                        y: 0.56,
+                        unlocked: true,
+                    });
+                }
+            }
+            8 => {
+                if self.state.scenario == Scenario::FullEvolution {
+                    exits.push(RoomExit {
+                        action_id: "move-to-kant".into(),
+                        target_scene_id: "kant-clocktower".into(),
+                        label_ko: "← 산책로로 돌아가기".into(),
+                        label_en: "← Back to Promenade".into(),
+                        edge: "left".into(),
+                        x: 0.06,
+                        y: 0.80,
+                        unlocked: true,
+                    });
+                }
+            }
+            _ => {}
+        }
+        exits
     }
 
     pub fn legal_actions(&self) -> Vec<LegalAction> {
         if self.state.status != GameStatus::Playing {
-            return vec![];
+            return Vec::new();
         }
-        let diff = self.state.difficulty;
-        let mut acts: Vec<LegalAction> = Vec::new();
+        let mut out = Vec::new();
+        let act = |id: &str, ko: &str, en: &str, kind: ActionKind, hs: &str, x: f32, y: f32, w: f32, h: f32, rule: Option<&str>, verb: Verb| LegalAction {
+            id: id.into(),
+            label_ko: ko.into(),
+            label_en: en.into(),
+            action_type: match kind {
+                ActionKind::Inspect => "inspect",
+                ActionKind::Talk => "talk",
+                ActionKind::Solve => "solve",
+                ActionKind::Fallacy => "fallacy",
+                ActionKind::Chest => "chest",
+                ActionKind::Lens => "lens",
+                ActionKind::Travel => "travel",
+                ActionKind::Idle => "idle",
+            }.into(),
+            kind,
+            hotspot_id: hs.into(),
+            x, y, w, h,
+            idle: if kind == ActionKind::Idle { Some(true) } else { None },
+            rule_id: rule.map(|r| r.into()),
+            recommended_verb: verb,
+        };
+
+        // Global era evolution chests when ready in current room!
+        if self.state.scene_idx == 1 && self.is_solved(1) && self.state.max_unlocked_era < Era::Bit8Color {
+            out.push(act("open-chest-color", "빛나는 진화의 궤 열기", "Open Glowing Chest", ActionKind::Chest, "chest", 0.72, 0.72, 0.14, 0.16, None, Verb::Apply));
+        } else if (2..=5).contains(&self.state.scene_idx) && self.ancient_coast_solved_count() >= 2 && self.state.max_unlocked_era < Era::Bit16Scumm {
+            out.push(act("open-chest-16bit", "빛나는 진화의 궤 열기", "Open Glowing Chest", ActionKind::Chest, "chest", 0.50, 0.75, 0.14, 0.16, None, Verb::Apply));
+        } else if (2..=5).contains(&self.state.scene_idx) && self.ancient_coast_solved_count() >= 4 && self.state.scenario == Scenario::FullEvolution && self.state.max_unlocked_era < Era::SvgaPainterly {
+            out.push(act("open-chest-svga", "사유의 문 봉인 해제", "Unseal Gate of Reason", ActionKind::Chest, "chest", 0.88, 0.54, 0.14, 0.24, None, Verb::Apply));
+        } else if (6..=7).contains(&self.state.scene_idx) && self.is_solved(6) && self.is_solved(7) && self.state.max_unlocked_era < Era::WebGl3D {
+            out.push(act("open-chest-3d", "존재의 문 열기", "Open Door of Existence", ActionKind::Chest, "chest", 0.88, 0.54, 0.14, 0.28, None, Verb::Apply));
+        }
 
         match self.state.scene_idx {
-            // Scene 0: Miletus Harbor (8-bit B&W, Thales, K1)
+            // 0: 2-bit 320x200 Detective Office Prologue
             0 => {
-                if !self.state.chest_ready {
-                    if !self.has_clue("miletus-sea") {
-                        acts.push(act(
-                            "inspect-sea",
-                            "부두 바다 살피기",
-                            "Inspect harbor sea",
-                            "inspect",
-                            ActionKind::Inspect,
-                            "sea",
-                            0.18,
-                            0.62,
-                            0.18,
-                            0.20,
-                            None,
-                            Verb::Look,
-                        ));
-                    }
-                    if !self.has_clue("miletus-steam") {
-                        acts.push(act(
-                            "inspect-steam",
-                            "끓는 솥 증기 살피기",
-                            "Inspect boiling steam",
-                            "inspect",
-                            ActionKind::Inspect,
-                            "steam",
-                            0.44,
-                            0.50,
-                            0.14,
-                            0.18,
-                            None,
-                            Verb::Look,
-                        ));
-                    }
-                    if !self.has_clue("miletus-ice") {
-                        acts.push(act(
-                            "inspect-ice",
-                            "선원의 얼음 살피기",
-                            "Inspect sailor's ice",
-                            "inspect",
-                            ActionKind::Inspect,
-                            "ice",
-                            0.36,
-                            0.68,
-                            0.14,
-                            0.16,
-                            None,
-                            Verb::Look,
-                        ));
-                    }
-                    if self.has_clue("miletus-sea")
-                        && self.has_clue("miletus-steam")
-                        && self.has_clue("miletus-ice")
-                    {
-                        acts.push(act(
-                            "propose-arche-water",
-                            "탈레스에게 '만물의 근원은 물' 제시",
-                            "Present 'Arche is Water' to Thales",
-                            "solve",
-                            ActionKind::Solve,
-                            "thales",
-                            0.68,
-                            0.46,
-                            0.18,
-                            0.28,
-                            Some("K1"),
-                            Verb::Apply,
-                        ));
-                    } else {
-                        acts.push(act(
-                            "talk-thales",
-                            "우물 속 탈레스와 대화",
-                            "Talk to Thales in the well",
-                            "talk",
-                            ActionKind::Talk,
-                            "thales",
-                            0.68,
-                            0.46,
-                            0.18,
-                            0.28,
-                            None,
-                            Verb::Talk,
-                        ));
-                    }
-                    acts.push(act(
-                        "claim-poseidon-myth",
-                        "포세이돈 신화로 파도 설명 (신화적 오류)",
-                        "Blame Poseidon's wrath (Mythos fallacy)",
-                        "fallacy",
-                        ActionKind::Fallacy,
-                        "shrine",
-                        0.84,
-                        0.36,
-                        0.13,
-                        0.22,
-                        Some("K1"),
-                        Verb::Talk,
-                    ));
-                    if diff >= 1 {
-                        acts.push(act(
-                            "claim-random-magic",
-                            "원인 없는 우연이라 주장 (반자연 오류)",
-                            "Claim events have no principle (Randomness fallacy)",
-                            "fallacy",
-                            ActionKind::Fallacy,
-                            "well-rim",
-                            0.57,
-                            0.62,
-                            0.11,
-                            0.14,
-                            Some("K1"),
-                            Verb::Talk,
-                        ));
-                    }
-                } else {
-                    acts.push(act(
-                        "open-chest-color",
-                        "진화의 궤 #1 열기 [8비트 컬러 해금!]",
-                        "Open Evolution Chest #1 [Unlock 8-Bit Color!]",
-                        "chest",
-                        ActionKind::Chest,
-                        "chest1",
-                        0.50,
-                        0.66,
-                        0.16,
-                        0.18,
-                        None,
-                        Verb::Apply,
-                    ));
+                if !self.has_clue("office-window") {
+                    out.push(act("inspect-office-window", "비 내리는 창문 살피기", "Inspect Rainy Window", ActionKind::Inspect, "window", 0.22, 0.44, 0.22, 0.30, None, Verb::Look));
                 }
+                if !self.has_clue("office-board") {
+                    out.push(act("inspect-office-board", "사건 보드 살피기", "Inspect Caseboard", ActionKind::Inspect, "board", 0.51, 0.34, 0.22, 0.24, None, Verb::Look));
+                }
+                if !self.has_clue("office-apo") {
+                    out.push(act("talk-office-apo", "아포와 대화", "Talk to Apo", ActionKind::Talk, "apo", 0.74, 0.72, 0.14, 0.22, None, Verb::Talk));
+                }
+                out.push(act("take-logos-pill", "책상 위 '로고스 환약' 먹기", "Take the Logos Pill", ActionKind::Solve, "logos-pill", 0.56, 0.54, 0.14, 0.18, None, Verb::Apply));
             }
-
-            // Scene 1: Ephesus River & Elea Gate (8-bit Color, Heraclitus & Parmenides, K2)
+            // 1: Miletus Harbor (Thales)
             1 => {
-                if !self.state.chest_ready {
-                    if !self.has_clue("heraclitus-flux") {
-                        acts.push(act(
-                            "inspect-heraclitus-river",
-                            "헤라클레이토스의 흐르는 강 조사",
-                            "Inspect Heraclitus's flowing river",
-                            "inspect",
-                            ActionKind::Inspect,
-                            "river",
-                            0.16,
-                            0.58,
-                            0.20,
-                            0.24,
-                            None,
-                            Verb::Look,
-                        ));
+                if !self.is_solved(1) {
+                    if !self.has_clue("sea") {
+                        out.push(act("inspect-sea", "에게해 바다 살피기", "Inspect Aegean Sea", ActionKind::Inspect, "sea", 0.48, 0.62, 0.18, 0.14, Some("K1"), Verb::Look));
                     }
-                    if !self.has_clue("parmenides-being") {
-                        acts.push(act(
-                            "inspect-parmenides-sphere",
-                            "파르메니데스의 부동의 구 조사",
-                            "Inspect Parmenides's unchanging sphere",
-                            "inspect",
-                            ActionKind::Inspect,
-                            "sphere",
-                            0.76,
-                            0.44,
-                            0.18,
-                            0.26,
-                            None,
-                            Verb::Look,
-                        ));
+                    if !self.has_clue("ice") {
+                        out.push(act("inspect-ice", "선원의 얼음 살피기", "Inspect Sailor's Ice", ActionKind::Inspect, "ice", 0.24, 0.64, 0.14, 0.16, Some("K1"), Verb::Look));
                     }
-                    if self.has_clue("heraclitus-flux") && self.has_clue("parmenides-being") {
-                        acts.push(act(
-                            "resolve-ferryman-dialectic",
-                            "뱃사공에게 '현상은 유전, 법칙은 불변' 제시",
-                            "Synthesize Flux & Logos for the ferryman",
-                            "solve",
-                            ActionKind::Solve,
-                            "ferryman",
-                            0.46,
-                            0.50,
-                            0.18,
-                            0.26,
-                            Some("K2"),
-                            Verb::Apply,
-                        ));
+                    if !self.has_clue("steam") {
+                        out.push(act("inspect-steam", "끓는 솥 증기 살피기", "Inspect Boiling Kettle", ActionKind::Inspect, "steam", 0.36, 0.54, 0.14, 0.22, Some("K1"), Verb::Look));
                     }
-                    acts.push(act(
-                        "fallacy-deny-motion",
-                        "움직임은 착시니 노를 젓지 말라 (극단적 부동)",
-                        "Refuse to row since motion is impossible",
-                        "fallacy",
-                        ActionKind::Fallacy,
-                        "gate",
-                        0.76,
-                        0.72,
-                        0.16,
-                        0.16,
-                        Some("K2"),
-                        Verb::Talk,
-                    ));
-                    if diff >= 1 {
-                        acts.push(act(
-                            "fallacy-chaos-flux",
-                            "강도 배도 매초 남이니 계약 무효 (극단적 유전)",
-                            "Claim no identity persists at all",
-                            "fallacy",
-                            ActionKind::Fallacy,
-                            "brazier",
-                            0.18,
-                            0.36,
-                            0.15,
-                            0.18,
-                            Some("K2"),
-                            Verb::Talk,
-                        ));
+                    if self.state.turn < 80 {
+                        out.push(act("talk-thales", "탈레스와 대화", "Talk to Thales", ActionKind::Talk, "thales", 0.60, 0.60, 0.15, 0.26, Some("K1"), Verb::Talk));
                     }
-                } else {
-                    acts.push(act(
-                        "open-chest-16bit",
-                        "진화의 궤 #2 열기 [16비트 포인트앤클릭 해금!]",
-                        "Open Evolution Chest #2 [Unlock 16-Bit Point-and-Click!]",
-                        "chest",
-                        ActionKind::Chest,
-                        "chest2",
-                        0.50,
-                        0.68,
-                        0.16,
-                        0.18,
-                        None,
-                        Verb::Apply,
-                    ));
+                    if self.has_clue("sea") && self.has_clue("steam") && self.has_clue("ice") {
+                        out.push(act("propose-arche-water", "탈레스에게 '만물의 근원은 물(아르케)' 제시", "Propose Arche: Water", ActionKind::Solve, "thales", 0.60, 0.60, 0.15, 0.26, Some("K1"), Verb::Apply));
+                    }
+                    out.push(act("claim-poseidon-myth", "포세이돈 신화로 파도 설명", "Blame Poseidon Myth", ActionKind::Fallacy, "shrine", 0.84, 0.48, 0.18, 0.34, Some("K1"), Verb::Talk));
+                    if self.state.difficulty >= 1 {
+                        out.push(act("claim-random-magic", "원인 없는 우연이라 주장", "Claim Random Magic", ActionKind::Fallacy, "well", 0.52, 0.72, 0.12, 0.14, Some("K1"), Verb::Talk));
+                    }
                 }
             }
-
-            // Scene 2: Athenian Agora (16-bit VGA, Socrates & Gorgias, K3)
+            // 2: Ephesus River & Eleatic Gate
             2 => {
-                if !self.has_clue("delphi-inscription") {
-                    acts.push(act(
-                        "inspect-delphi-pillar",
-                        "델포이 신탁 기둥 살피기 ('너 자신을 알라')",
-                        "Inspect Delphi Pillar ('Know Thyself')",
-                        "inspect",
-                        ActionKind::Inspect,
-                        "pillar",
-                        0.16,
-                        0.40,
-                        0.14,
-                        0.32,
-                        None,
-                        Verb::Look,
-                    ));
-                }
-                if !self.has_clue("socrates-elenchus") {
-                    acts.push(act(
-                        "talk-socrates",
-                        "소크라테스에게 산파술(엘렌코스) 배우기",
-                        "Learn Socratic Elenchus from Socrates",
-                        "talk",
-                        ActionKind::Talk,
-                        "socrates",
-                        0.42,
-                        0.52,
-                        0.16,
-                        0.28,
-                        None,
-                        Verb::Talk,
-                    ));
-                }
-                if self.has_clue("socrates-elenchus") {
-                    acts.push(act(
-                        "apply-elenchus-gorgias",
-                        "[산파술] 고르기아스의 '강자도 실수한다' 모순 반문",
-                        "[Elenchus] Ask Gorgias: can the strong err against their own good?",
-                        "solve",
-                        ActionKind::Solve,
-                        "gorgias",
-                        0.72,
-                        0.46,
-                        0.20,
-                        0.32,
-                        Some("K3"),
-                        Verb::Apply,
-                    ));
-                }
-                acts.push(act(
-                    "buy-sophist-tonic",
-                    "고르기아스의 '무조건 이기는 물약' 구매 (궤변 오류)",
-                    "Buy Gorgias's 'Win-Every-Debate Tonic' (Sophistry)",
-                    "fallacy",
-                    ActionKind::Fallacy,
-                    "booth",
-                    0.72,
-                    0.76,
-                    0.18,
-                    0.14,
-                    Some("K3"),
-                    Verb::Apply,
-                ));
-                if diff >= 1 {
-                    acts.push(act(
-                        "shout-over-sophist",
-                        "아포식 고함으로 상대 입 막기 (힘의 호소 오류)",
-                        "Out-shout the Sophist instead of questioning",
-                        "fallacy",
-                        ActionKind::Fallacy,
-                        "agora-crowd",
-                        0.58,
-                        0.66,
-                        0.12,
-                        0.16,
-                        Some("K3"),
-                        Verb::Talk,
-                    ));
-                }
-            }
-
-            // Scene 3: Plato's Cave (16-bit VGA Dynamic Torchlight, K4)
-            3 => {
-                if !self.has_clue("cave-turn-prisoner") {
-                    acts.push(act(
-                        "turn-prisoner-head",
-                        "죄수의 사슬을 풀고 뒤를 돌아보게 하기",
-                        "Unchain the prisoner and turn him around",
-                        "talk",
-                        ActionKind::Talk,
-                        "prisoner",
-                        0.32,
-                        0.62,
-                        0.16,
-                        0.24,
-                        None,
-                        Verb::Talk,
-                    ));
-                }
-                if self.has_clue("cave-turn-prisoner") && !self.has_clue("cave-fire-puppets") {
-                    acts.push(act(
-                        "inspect-cave-fire",
-                        "뒤편 모닥불과 그림자 인형술사 조사",
-                        "Inspect the fire and shadow puppeteers behind",
-                        "inspect",
-                        ActionKind::Inspect,
-                        "fire",
-                        0.56,
-                        0.56,
-                        0.16,
-                        0.24,
-                        None,
-                        Verb::Look,
-                    ));
-                }
-                if self.has_clue("cave-fire-puppets") {
-                    acts.push(act(
-                        "ascend-to-sun-idea",
-                        "동굴 밖 [이데아의 태양]으로 나아가기",
-                        "Ascend outside toward the [Sun of the Good]",
-                        "solve",
-                        ActionKind::Solve,
-                        "sun-exit",
-                        0.82,
-                        0.26,
-                        0.16,
-                        0.34,
-                        Some("K4"),
-                        Verb::Walk,
-                    ));
-                }
-                acts.push(act(
-                    "worship-wall-shadows",
-                    "벽의 그림자 크기만 재며 실재라 단정 (감각 고착)",
-                    "Measure wall shadows and call them ultimate reality",
-                    "fallacy",
-                    ActionKind::Fallacy,
-                    "shadows",
-                    0.14,
-                    0.42,
-                    0.18,
-                    0.30,
-                    Some("K4"),
-                    Verb::Look,
-                ));
-                if diff >= 1 {
-                    acts.push(act(
-                        "claim-fire-is-sun",
-                        "동굴 안 모닥불이 최종 진리라 멈추기 (불완전 깨달음)",
-                        "Stop at the cave fire and ignore the sunlit world",
-                        "fallacy",
-                        ActionKind::Fallacy,
-                        "cave-wall",
-                        0.56,
-                        0.34,
-                        0.14,
-                        0.16,
-                        Some("K4"),
-                        Verb::Apply,
-                    ));
-                }
-            }
-
-            // Scene 4: Aristotle's Lyceum (16-bit Part 1 Finale, K5 & K6)
-            4 => {
-                if !self.state.chest_ready {
-                    if !self.has_clue("aristotle-telos") {
-                        acts.push(act(
-                            "identify-final-cause",
-                            "대리석 조각상의 궁극 원인 [목적인(텔로스)] 지목",
-                            "Identify the statue's Final Cause (Telos)",
-                            "solve",
-                            ActionKind::Solve,
-                            "statue",
-                            0.22,
-                            0.46,
-                            0.18,
-                            0.36,
-                            Some("K6"),
-                            Verb::Look,
-                        ));
-                        acts.push(act(
-                            "fallacy-only-marble",
-                            "조각상은 그저 대리석 덩어리(질료인)일 뿐이라 주장",
-                            "Claim the statue is nothing but marble (Material Cause only)",
-                            "fallacy",
-                            ActionKind::Fallacy,
-                            "marble-scrap",
-                            0.22,
-                            0.82,
-                            0.16,
-                            0.12,
-                            Some("K6"),
-                            Verb::Talk,
-                        ));
+                if !self.is_solved(2) {
+                    if !self.has_clue("heraclitus") {
+                        out.push(act("inspect-heraclitus-river", "헤라클레이토스 화로 & 강물 조사", "Inspect Heraclitus's Brazier", ActionKind::Inspect, "heraclitus", 0.18, 0.54, 0.18, 0.28, Some("K2"), Verb::Look));
                     }
-                    if !self.has_clue("aristotle-mean") {
-                        acts.push(act(
-                            "balance-golden-mean",
-                            "황금 저울을 비겁과 만용 사이 [용기(중용)]로 맞추기",
-                            "Balance the Golden Scale at [Courage (Golden Mean)]",
-                            "solve",
-                            ActionKind::Solve,
-                            "scale",
-                            0.52,
-                            0.48,
-                            0.20,
-                            0.28,
-                            Some("K5"),
-                            Verb::Apply,
-                        ));
-                        acts.push(act(
-                            "fallacy-recklessness",
-                            "무조건 돌격하는 [만용(과잉)]이 진짜 용기라 선택",
-                            "Choose [Recklessness (Excess)] as true bravery",
-                            "fallacy",
-                            ActionKind::Fallacy,
-                            "excess-weight",
-                            0.64,
-                            0.74,
-                            0.14,
-                            0.14,
-                            Some("K5"),
-                            Verb::Apply,
-                        ));
-                        if diff >= 1 {
-                            acts.push(act(
-                                "fallacy-cowardice",
-                                "위험을 무조건 피하는 [비겁(결핍)]을 지혜라 선택",
-                                "Choose [Cowardice (Deficiency)] as prudence",
-                                "fallacy",
-                                ActionKind::Fallacy,
-                                "defect-weight",
-                                0.42,
-                                0.74,
-                                0.14,
-                                0.14,
-                                Some("K5"),
-                                Verb::Apply,
-                            ));
+                    if !self.has_clue("parmenides") {
+                        out.push(act("inspect-parmenides-sphere", "파르메니데스 부동의 구 조사", "Inspect Parmenides's Sphere", ActionKind::Inspect, "parmenides", 0.82, 0.50, 0.20, 0.32, Some("K2"), Verb::Look));
+                    }
+                    if self.has_clue("heraclitus") && self.has_clue("parmenides") {
+                        out.push(act("resolve-ferryman-dialectic", "뱃사공에게 변화·불변 종합 제시", "Resolve Flux & Being", ActionKind::Solve, "ferryman", 0.50, 0.58, 0.22, 0.22, Some("K2"), Verb::Talk));
+                    } else if self.state.turn < 80 {
+                        out.push(act("talk-ferryman", "다리 위 뱃사공과 대화", "Talk to Ferryman", ActionKind::Talk, "ferryman", 0.50, 0.58, 0.22, 0.22, Some("K2"), Verb::Talk));
+                    }
+                    out.push(act("fallacy-deny-motion", "움직임은 착시니 노를 젓지 말라", "Deny All Motion", ActionKind::Fallacy, "parmenides", 0.82, 0.50, 0.20, 0.32, Some("K2"), Verb::Talk));
+                    if self.state.difficulty >= 1 {
+                        out.push(act("fallacy-chaos-flux", "강도 배도 매초 남이니 계약 무효", "Claim Chaotic Flux", ActionKind::Fallacy, "heraclitus", 0.18, 0.54, 0.18, 0.28, Some("K2"), Verb::Talk));
+                    }
+                }
+            }
+            // 3: Athens Agora (Socrates + Central Hub)
+            3 => {
+                if !self.is_solved(3) {
+                    if !self.has_clue("delphi") {
+                        out.push(act("inspect-delphi-pillar", "델포이 신탁 석비 살피기", "Inspect Delphi Stele", ActionKind::Inspect, "delphi", 0.16, 0.52, 0.14, 0.28, Some("K3"), Verb::Look));
+                    }
+                    if !self.has_clue("socrates-talked") {
+                        out.push(act("talk-socrates", "소크라테스와 대화", "Talk to Socrates", ActionKind::Talk, "socrates", 0.38, 0.66, 0.14, 0.24, Some("K3"), Verb::Talk));
+                    }
+                    if self.has_clue("delphi") && self.has_clue("socrates-talked") {
+                        out.push(act("apply-elenchus-gorgias", "소피스트에게 산파술 반례 질문", "Apply Socratic Elenchus", ActionKind::Solve, "sophist", 0.63, 0.54, 0.20, 0.28, Some("K3"), Verb::Apply));
+                    }
+                    out.push(act("buy-sophist-tonic", "소피스트의 만병통치 궤변약 구매", "Buy Sophist Tonic", ActionKind::Fallacy, "sophist", 0.63, 0.54, 0.20, 0.28, Some("K3"), Verb::Apply));
+                    if self.state.difficulty >= 1 {
+                        out.push(act("shout-over-sophist", "목소리 크게 밀어붙이기", "Shout Over Sophist", ActionKind::Fallacy, "sophist", 0.63, 0.54, 0.20, 0.28, Some("K3"), Verb::Talk));
+                    }
+                }
+            }
+            // 4: Plato's Cave
+            4 => {
+                if !self.is_solved(4) {
+                    if !self.has_clue("turned-head") {
+                        out.push(act("turn-prisoner-head", "그림자 벽에서 고개 돌리기", "Turn From Shadow Wall", ActionKind::Inspect, "shadow-wall", 0.24, 0.52, 0.24, 0.30, Some("K4"), Verb::Look));
+                    }
+                    if !self.has_clue("cave-fire") {
+                        out.push(act("inspect-cave-fire", "모닥불과 인형 막대 조사", "Inspect Cave Fire", ActionKind::Inspect, "cave-fire", 0.54, 0.62, 0.16, 0.24, Some("K4"), Verb::Look));
+                    }
+                    if self.has_clue("turned-head") && self.has_clue("cave-fire") {
+                        out.push(act("ascend-to-sun-idea", "계단을 올라 태양(이데아) 직면", "Ascend to the Sun of Forms", ActionKind::Solve, "sun-stairs", 0.85, 0.52, 0.20, 0.36, Some("K4"), Verb::Walk));
+                    } else if self.state.turn < 80 {
+                        out.push(act("talk-plato", "플라톤과 대화", "Talk to Plato", ActionKind::Talk, "plato", 0.68, 0.66, 0.14, 0.24, Some("K4"), Verb::Talk));
+                    }
+                    out.push(act("worship-wall-shadows", "동굴 벽 그림자를 실재로 숭배", "Worship Wall Shadows", ActionKind::Fallacy, "shadow-wall", 0.24, 0.52, 0.24, 0.30, Some("K4"), Verb::Look));
+                    if self.state.difficulty >= 1 {
+                        out.push(act("claim-fire-is-sun", "모닥불이 진짜 태양이라 단정", "Claim Fire Is the Sun", ActionKind::Fallacy, "cave-fire", 0.54, 0.62, 0.16, 0.24, Some("K4"), Verb::Talk));
+                    }
+                }
+            }
+            // 5: Aristotle's Lyceum
+            5 => {
+                if !self.is_solved(5) {
+                    if !self.has_clue("final-cause") {
+                        out.push(act("identify-final-cause", "조각상의 목적인(4원인) 규명", "Identify Final Cause", ActionKind::Solve, "statue", 0.20, 0.50, 0.16, 0.34, Some("K5"), Verb::Look));
+                        out.push(act("fallacy-only-marble", "조각상은 그냥 돌덩이일 뿐", "Only Raw Marble", ActionKind::Fallacy, "statue", 0.20, 0.50, 0.16, 0.34, Some("K5"), Verb::Talk));
+                    } else {
+                        out.push(act("balance-golden-mean", "황금 천칭을 중용(용기)에 맞추기", "Balance the Golden Mean", ActionKind::Solve, "scales", 0.54, 0.50, 0.20, 0.30, Some("K6"), Verb::Apply));
+                        out.push(act("fallacy-recklessness", "무모함이 최고의 용기라 주장", "Claim Recklessness", ActionKind::Fallacy, "scales", 0.54, 0.50, 0.20, 0.30, Some("K6"), Verb::Talk));
+                        if self.state.difficulty >= 1 {
+                            out.push(act("fallacy-cowardice", "모든 위험 회피가 지혜라 주장", "Claim Cowardice", ActionKind::Fallacy, "scales", 0.54, 0.50, 0.20, 0.30, Some("K6"), Verb::Talk));
                         }
                     }
-                } else {
-                    acts.push(act(
-                        "open-chest-svga",
-                        if self.state.scenario == Scenario::AncientPart1 {
-                            "진화의 궤 #3 열기 [파트 1 고대 철학 완결!]"
-                        } else {
-                            "진화의 궤 #3 열기 [SVGA 근대회화 해금 → 파트 2!]"
-                        },
-                        if self.state.scenario == Scenario::AncientPart1 {
-                            "Open Evolution Chest #3 [Complete Part 1 Ancient!]"
-                        } else {
-                            "Open Evolution Chest #3 [Unlock SVGA Painterly → Part 2!]"
-                        },
-                        "chest",
-                        ActionKind::Chest,
-                        "chest3",
-                        0.52,
-                        0.66,
-                        0.16,
-                        0.18,
-                        None,
-                        Verb::Apply,
-                    ));
+                    if self.state.turn < 80 {
+                        out.push(act("talk-aristotle", "아리스토텔레스와 대화", "Talk to Aristotle", ActionKind::Talk, "aristotle", 0.78, 0.66, 0.14, 0.24, Some("K5"), Verb::Talk));
+                    }
                 }
             }
-
-            // Scene 5: Ockham & Descartes Study (Part 2 Bridge, SVGA Painterly, K7 & K8)
-            5 => {
-                if !self.has_clue("ockham-shaved") {
-                    acts.push(act(
-                        "apply-ockham-razor",
-                        "[오컴의 면도날] 불필요한 천사 17명 가설 제거",
-                        "[Ockham's Razor] Shave away the 17 invisible angels",
-                        "solve",
-                        ActionKind::Solve,
-                        "angel-machine",
-                        0.22,
-                        0.46,
-                        0.20,
-                        0.32,
-                        Some("K7"),
-                        Verb::Apply,
-                    ));
-                    acts.push(act(
-                        "fallacy-add-angels",
-                        "설명이 안 되니 투명 천사를 3명 더 추가 (과잉 가설)",
-                        "Add 3 more invisible angels to patch the theory",
-                        "fallacy",
-                        ActionKind::Fallacy,
-                        "angel-scroll",
-                        0.22,
-                        0.80,
-                        0.16,
-                        0.12,
-                        Some("K7"),
-                        Verb::Apply,
-                    ));
-                }
-                if !self.state.lens_active {
-                    acts.push(act(
-                        "toggle-doubt-lens",
-                        "[방법적 회의] 렌즈 켜기 — 밀랍과 착시 거울 의심",
-                        "Activate [Methodic Doubt] lens — test wax & mirror",
-                        "lens",
-                        ActionKind::Lens,
-                        "wax-candle",
-                        0.50,
-                        0.56,
-                        0.16,
-                        0.22,
-                        None,
-                        Verb::Look,
-                    ));
-                } else {
-                    acts.push(act(
-                        "assert-cogito",
-                        "악마에게 반격: '의심하는 나(코기토)는 존재한다!'",
-                        "Counter the Demon: 'I doubt, therefore I exist (Cogito)!'",
-                        "solve",
-                        ActionKind::Solve,
-                        "descartes",
-                        0.74,
-                        0.48,
-                        0.18,
-                        0.32,
-                        Some("K8"),
-                        Verb::Talk,
-                    ));
-                }
-                acts.push(act(
-                    "fallacy-trust-melting-wax",
-                    "눈에 보이는 밀랍 모양이 절대 진리라 맹신 (감각 독단)",
-                    "Trust the melting wax's sensory shape blindly",
-                    "fallacy",
-                    ActionKind::Fallacy,
-                    "mirror",
-                    0.52,
-                    0.30,
-                    0.16,
-                    0.20,
-                    Some("K8"),
-                    Verb::Look,
-                ));
-            }
-
-            // Scene 6: Kant's Königsberg Clocktower (Part 2 Modern Bridge, SVGA Painterly, K9)
+            // 6: Ockham & Descartes Study
             6 => {
-                if !self.state.chest_ready {
+                if !self.is_solved(6) {
+                    if !self.has_clue("ockham-done") {
+                        out.push(act("apply-ockham-razor", "오컴의 면도날로 잉여 가설 제거", "Apply Ockham's Razor", ActionKind::Solve, "razor", 0.56, 0.56, 0.16, 0.18, Some("K7"), Verb::Apply));
+                        out.push(act("fallacy-add-angels", "보이지 않는 요정 7마리 추가", "Add 7 Invisible Angels", ActionKind::Fallacy, "razor", 0.56, 0.56, 0.16, 0.18, Some("K7"), Verb::Talk));
+                    }
+                    if !self.has_clue("doubt-lens") {
+                        out.push(act("toggle-doubt-lens", "난로 앞 밀랍에 방법적 회의 렌즈 적용", "Activate Methodic Doubt Lens", ActionKind::Lens, "hearth", 0.20, 0.58, 0.20, 0.28, Some("K8"), Verb::Look));
+                    }
+                    if self.has_clue("ockham-done") && self.has_clue("doubt-lens") {
+                        out.push(act("assert-cogito", "데카르트에게 '나는 생각한다, 고로 존재한다' 증명", "Assert Cogito Ergo Sum", ActionKind::Solve, "descartes", 0.72, 0.66, 0.15, 0.26, Some("K8"), Verb::Talk));
+                    } else if self.state.turn < 80 {
+                        out.push(act("talk-descartes", "데카르트와 대화", "Talk to Descartes", ActionKind::Talk, "descartes", 0.72, 0.66, 0.15, 0.26, Some("K8"), Verb::Talk));
+                    }
+                    out.push(act("fallacy-trust-melting-wax", "감각에 보이는 모양만 맹신", "Trust Raw Sensory Wax", ActionKind::Fallacy, "hearth", 0.20, 0.58, 0.20, 0.28, Some("K8"), Verb::Look));
+                }
+            }
+            // 7: Kant's Königsberg Walk
+            7 => {
+                if !self.is_solved(7) {
                     if !self.has_clue("kant-spectacles") {
-                        acts.push(act(
-                            "wear-kant-spectacles",
-                            "[인식의 색안경] 착용 — 현상과 물자체 구분 체험",
-                            "Put on [A Priori Spectacles] — see Phenomenon vs Noumenon",
-                            "lens",
-                            ActionKind::Lens,
-                            "spectacles",
-                            0.24,
-                            0.52,
-                            0.18,
-                            0.24,
-                            None,
-                            Verb::Apply,
-                        ));
+                        out.push(act("wear-kant-spectacles", "시계탑에서 선험적 인식 안경 살피기", "Inspect A Priori Spectacles", ActionKind::Lens, "clocktower", 0.25, 0.44, 0.20, 0.34, Some("K9"), Verb::Look));
                     }
                     if self.has_clue("kant-spectacles") {
-                        acts.push(act(
-                            "apply-categorical-imperative",
-                            "상인에게 [정언명령] 적용 — 거짓 약속은 보편화 시 붕괴",
-                            "Apply [Categorical Imperative] — universalized lying destroys promises",
-                            "solve",
-                            ActionKind::Solve,
-                            "merchant",
-                            0.52,
-                            0.54,
-                            0.18,
-                            0.28,
-                            Some("K9"),
-                            Verb::Apply,
-                        ));
+                        out.push(act("apply-categorical-imperative", "칸트에게 정언명령(보편 도덕 법칙) 제시", "Uphold Categorical Imperative", ActionKind::Solve, "kant", 0.52, 0.66, 0.15, 0.26, Some("K9"), Verb::Talk));
+                    } else if self.state.turn < 80 {
+                        out.push(act("talk-kant", "칸트와 대화", "Talk to Kant", ActionKind::Talk, "kant", 0.52, 0.66, 0.15, 0.26, Some("K9"), Verb::Talk));
                     }
-                    acts.push(act(
-                        "fallacy-lying-promise-profit",
-                        "안 들키면 이익이니 거짓 약속 승인 (가언명령 오류)",
-                        "Approve lying promise if it brings profit (Hypothetical fallacy)",
-                        "fallacy",
-                        ActionKind::Fallacy,
-                        "coin-bag",
-                        0.52,
-                        0.82,
-                        0.16,
-                        0.12,
-                        Some("K9"),
-                        Verb::Talk,
-                    ));
-                    if diff >= 1 {
-                        acts.push(act(
-                            "fallacy-naive-realism",
-                            "인식 틀 없이 물자체를 맨눈으로 본다 주장 (소박 실재론)",
-                            "Claim bare eyes directly grasp Things-in-Themselves",
-                            "fallacy",
-                            ActionKind::Fallacy,
-                            "clocktower",
-                            0.74,
-                            0.26,
-                            0.16,
-                            0.26,
-                            Some("K9"),
-                            Verb::Look,
-                        ));
+                    out.push(act("fallacy-lying-promise-profit", "이익을 위해 거짓 약속 허용", "Allow Lying Promises", ActionKind::Fallacy, "bench", 0.52, 0.66, 0.15, 0.26, Some("K9"), Verb::Talk));
+                    if self.state.difficulty >= 1 {
+                        out.push(act("fallacy-naive-realism", "물자체를 맨눈으로 직접 본다 주장", "Claim Direct Ding-an-sich", ActionKind::Fallacy, "clocktower", 0.25, 0.44, 0.20, 0.34, Some("K9"), Verb::Talk));
                     }
-                } else {
-                    acts.push(act(
-                        "open-chest-3d",
-                        "진화의 궤 #4 열기 [실시간 3D 모던 철학 데모 해금!!]",
-                        "Open Evolution Chest #4 [Unlock Real-Time 3D Modern Demo!!]",
-                        "chest",
-                        ActionKind::Chest,
-                        "chest4",
-                        0.50,
-                        0.66,
-                        0.18,
-                        0.20,
-                        None,
-                        Verb::Apply,
-                    ));
                 }
             }
-
-            // Scene 7: Modern Philosophy 3D Teaser Demo (Era 4: WebGL2 3D, K10)
+            // 8: Modern Philosophy 3D Teaser Demo
             _ => {
                 if !self.state.modern_monuments.iter().any(|m| m == "nietzsche") {
-                    acts.push(act(
-                        "explore-3d-nietzsche",
-                        "[3D 클릭] 니체의 영원회귀 모래시계 & 망치",
-                        "[3D Click] Nietzsche's Eternal Recurrence Hourglass",
-                        "inspect",
-                        ActionKind::Inspect,
-                        "monument-nietzsche",
-                        0.22,
-                        0.48,
-                        0.18,
-                        0.32,
-                        None,
-                        Verb::Look,
-                    ));
+                    out.push(act("explore-3d-nietzsche", "니체 & 영원회귀 모래시계", "Meet Nietzsche & Hourglass", ActionKind::Inspect, "nietzsche", 0.22, 0.55, 0.20, 0.30, Some("K10"), Verb::Talk));
                 }
-                if !self
-                    .state
-                    .modern_monuments
-                    .iter()
-                    .any(|m| m == "wittgenstein")
-                {
-                    acts.push(act(
-                        "explore-3d-wittgenstein",
-                        "[3D 클릭] 비트겐슈타인의 사다리 & 오리-토끼 큐브",
-                        "[3D Click] Wittgenstein's Ladder & Duck-Rabbit Cube",
-                        "inspect",
-                        ActionKind::Inspect,
-                        "monument-wittgenstein",
-                        0.50,
-                        0.44,
-                        0.18,
-                        0.32,
-                        None,
-                        Verb::Look,
-                    ));
+                if !self.state.modern_monuments.iter().any(|m| m == "wittgenstein") {
+                    out.push(act("explore-3d-wittgenstein", "비트겐슈타인 & 사다리", "Meet Wittgenstein & Ladder", ActionKind::Inspect, "wittgenstein", 0.50, 0.50, 0.20, 0.30, Some("K10"), Verb::Talk));
                 }
                 if !self.state.modern_monuments.iter().any(|m| m == "sartre") {
-                    acts.push(act(
-                        "explore-3d-sartre",
-                        "[3D 클릭] 사르트르의 빈 카페 의자 & 거울",
-                        "[3D Click] Sartre's Empty Café Chair & Mirror",
-                        "inspect",
-                        ActionKind::Inspect,
-                        "monument-sartre",
-                        0.78,
-                        0.48,
-                        0.18,
-                        0.32,
-                        None,
-                        Verb::Talk,
-                    ));
+                    out.push(act("explore-3d-sartre", "사르트르 & 존재의 거울", "Meet Sartre & Mirror", ActionKind::Inspect, "sartre", 0.78, 0.55, 0.20, 0.30, Some("K10"), Verb::Talk));
                 }
                 if self.state.modern_monuments.len() >= 3 {
-                    acts.push(act(
-                        "affirm-existential-choice",
-                        "[실존 선언] 정해진 본질 대신 나의 선택으로 나를 규정한다!",
-                        "[Existential Choice] Existence precedes essence — claim your freedom!",
-                        "solve",
-                        ActionKind::Solve,
-                        "spark-center",
-                        0.50,
-                        0.52,
-                        0.20,
-                        0.28,
-                        Some("K10"),
-                        Verb::Apply,
-                    ));
+                    out.push(act("affirm-existential-choice", "실존의 자유와 아모르 파티 선언", "Affirm Existential Freedom", ActionKind::Solve, "sartre", 0.78, 0.55, 0.20, 0.30, Some("K10"), Verb::Apply));
                 }
-                acts.push(act(
-                    "fallacy-bad-faith",
-                    "나는 원래 이런 운명(본질)이라 어쩔 수 없다 변명 (자기기만)",
-                    "Excuse inaction by fixed predetermined essence (Bad Faith)",
-                    "fallacy",
-                    ActionKind::Fallacy,
-                    "mirror-shadow",
-                    0.78,
-                    0.78,
-                    0.16,
-                    0.14,
-                    Some("K10"),
-                    Verb::Talk,
-                ));
+                out.push(act("fallacy-bad-faith", "운명 탓으로 돌리며 선택 회피 (자기기만)", "Retreat into Bad Faith", ActionKind::Fallacy, "sartre", 0.78, 0.55, 0.20, 0.30, Some("K10"), Verb::Talk));
             }
         }
 
-        // Game-Anything contract requires exactly one idle action while playing.
-        acts.push(LegalAction {
-            id: "ponder-wait".to_string(),
-            label_ko: "잠시 사색하기 (힌트 듣기)".to_string(),
-            label_en: "Ponder & hear duo hint".to_string(),
-            action_type: "idle".to_string(),
-            kind: ActionKind::Idle,
-            hotspot_id: "duo".to_string(),
-            x: self.state.duo_x,
-            y: self.state.duo_y,
-            w: 0.14,
-            h: 0.18,
-            idle: Some(true),
-            rule_id: None,
-            recommended_verb: Verb::Walk,
-        });
-
-        acts
-    }
-
-    pub fn action_tags(&self, action_id: &str) -> Vec<String> {
-        let mut tags = Vec::new();
-        let legal = self.legal_actions();
-        if let Some(a) = legal.into_iter().find(|x| x.id == action_id) {
-            if let Some(rule) = a.rule_id {
-                match a.kind {
-                    ActionKind::Solve => tags.push(format!("{}:follow", rule)),
-                    ActionKind::Fallacy => tags.push(format!("{}:violate", rule)),
-                    _ => {}
-                }
+        // Seamless non-linear room travel exits!
+        for ex in self.room_exits() {
+            if ex.unlocked {
+                out.push(act(&ex.action_id, &ex.label_ko, &ex.label_en, ActionKind::Travel, &ex.target_scene_id, ex.x, ex.y, 0.12, 0.22, None, Verb::Walk));
             }
-            tags.push(format!("content:{}", self.state.scene_id));
         }
-        tags
+
+        out.push(act("ponder-wait", "잠시 사색하기", "Ponder Briefly", ActionKind::Idle, "duo", 0.50, 0.86, 0.12, 0.12, None, Verb::Look));
+        out
     }
 
     pub fn step(&mut self, action_id: &str) -> bool {
@@ -1043,606 +711,716 @@ impl PhilosopherEngine {
             return false;
         }
         let legal = self.legal_actions();
-        let Some(chosen) = legal.into_iter().find(|a| a.id == action_id) else {
+        let Some(chosen) = legal.iter().find(|a| a.id == action_id).cloned() else {
             return false;
         };
 
         self.state.turn += 1;
-        self.state.pose_rev += 1;
+        self.state.pose_rev = self.state.pose_rev.wrapping_add(1);
         self.state.last_action_id = action_id.to_string();
         self.state.evolution_ceremony = None;
-        self.state.events.clear();
+        self.state.important_dialogue = None;
 
-        // Walk detective duo toward clicked hotspot!
-        if chosen.kind != ActionKind::Idle {
-            self.state.duo_x = (chosen.x - 0.08).clamp(0.10, 0.84);
-            self.state.duo_y = (chosen.y + 0.14).clamp(0.56, 0.82);
+        if chosen.kind != ActionKind::Idle && chosen.kind != ActionKind::Travel {
+            let target_x = chosen.x.clamp(0.10, 0.90);
+            self.state.facing = if target_x >= self.state.duo_x { 1 } else { -1 };
+            self.state.duo_x = target_x;
+            self.state.duo_y = 0.79;
         }
 
         match action_id {
-            // ── Scene 0: Miletus Harbor (8-bit B&W, K1) ──
-            "inspect-sea" => {
-                self.add_clue("miletus-sea");
-                self.state.score += 5;
-                self.state.last_outcome = "clue".into();
+            // --- Non-linear Seamless Room Travel ---
+            "move-to-miletus" => {
+                self.enter_scene(1, 0.86);
+                self.state.last_outcome = "travel:miletus-harbor".into();
+            }
+            "move-to-ephesus" => {
+                let spawn = if self.state.scene_idx == 1 { 0.14 } else { 0.86 };
+                self.enter_scene(2, spawn);
+                self.state.last_outcome = "travel:ephesus-elea".into();
+            }
+            "move-to-agora" => {
+                let spawn = match self.state.scene_idx {
+                    2 => 0.14,
+                    4 => 0.30,
+                    5 => 0.74,
+                    6 => 0.84,
+                    _ => 0.24,
+                };
+                self.enter_scene(3, spawn);
+                self.state.last_outcome = "travel:athens-agora".into();
+            }
+            "move-to-cave" => {
+                self.enter_scene(4, 0.14);
+                self.state.last_outcome = "travel:plato-cave".into();
+            }
+            "move-to-lyceum" => {
+                self.enter_scene(5, 0.14);
+                self.state.last_outcome = "travel:aristotle-lyceum".into();
+            }
+            "move-to-study" => {
+                let spawn = if self.state.scene_idx == 3 { 0.14 } else { 0.86 };
+                self.enter_scene(6, spawn);
+                self.state.last_outcome = "travel:ockham-descartes-study".into();
+            }
+            "move-to-kant" => {
+                let spawn = if self.state.scene_idx == 6 { 0.14 } else { 0.84 };
+                self.enter_scene(7, spawn);
+                self.state.last_outcome = "travel:kant-clocktower".into();
+            }
+            "move-to-modern" => {
+                self.enter_scene(8, 0.50);
+                self.state.last_outcome = "travel:modern-cafe-3d".into();
+            }
+
+            // --- Scene 0: 2-bit 320x200 Detective Office Prologue ---
+            "inspect-office-window" => {
+                self.add_clue("office-window");
+                self.state.score += 10;
+                self.state.last_outcome = "clue:office-window".into();
                 self.state.dialogue = vec![
-                    d("견유", "dog", "바닷물이 출렁이고 있군. 생명과 항구 전체를 떠받치는 액체야.", "The harbor sea swells—liquid sustaining every living thing here."),
-                    d("아포", "rabbit", "짜! 근데 저기 끓는 솥이랑 얼음도 뭔가 비슷하지 않아?", "Salty! Wait—isn't that boiling pot and ice cube the same stuff in disguise?"),
+                    d("견유", "detective", "블라인드 너머로 비만 쏟아지고 있어. 세상의 색깔이 통째로 증발한 밤이야.", "Rain pours past the blinds. A night when every color drained out of the world."),
                 ];
-                self.state.rule_note_ko = "단서 확보 [액체: 바다] — 증기와 얼음도 함께 살펴보자.".into();
-                self.state.rule_note_en = "Clue [Liquid: Sea] — inspect steam and ice too.".into();
+            }
+            "inspect-office-board" => {
+                self.add_clue("office-board");
+                self.state.score += 10;
+                self.state.last_outcome = "clue:office-board".into();
+                self.state.dialogue = vec![
+                    d("견유", "detective", "'만물의 근원(아르케)이 도난당했다'는 익명 의뢰서뿐이군. 단서는 책상 위 알약뿐이야.", "An anonymous case note: 'The First Principle has been stolen.' Only clue is that pill on the desk."),
+                ];
+            }
+            "talk-office-apo" => {
+                self.add_clue("office-apo");
+                self.state.score += 10;
+                self.state.last_outcome = "clue:office-apo".into();
+                self.state.dialogue = vec![
+                    d("아포", "rabbit", "책상 위에서 혼자 반짝이는 저 알약, 분명 수상한데? 클릭해서 먹어볼래?", "That glowing pill on your desk looks super suspicious. Click it—dare you to eat it!"),
+                ];
+            }
+            "take-logos-pill" => {
+                self.add_clue("logos-pill");
+                self.reward_solve(30, "K0");
+                self.mark_scene_solved(0);
+                if self.state.max_unlocked_era < Era::Bit8Bw {
+                    self.state.max_unlocked_era = Era::Bit8Bw;
+                    self.state.evolved_count = self.state.evolved_count.max(1);
+                }
+                self.enter_scene(1, 0.20);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "prologue_pill".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "apo".into(),
+                    lines: vec![
+                        pline("pro_apo_warn", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "right",
+                              "잠깐, 견유! 책상 위에 굴러다니는 정체불명의 알약을 그냥 삼키겠다고?!",
+                              "Wait, Gyeon-yu! You're actually swallowing a random glowing pill off your desk?!"),
+                        pline("pro_gyeonyu_pill", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "로고스 환약이라 적혀 있군. 미스터리한 약은 직접 먹어봐야 단서가 풀리는 법이야.",
+                              "Label says 'Logos Pill'. Mysterious clues only crack once you taste them."),
+                        pline("pro_apo_trip", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "right",
+                              "으악, 화면이 일그러진다! 견유, 우리 지금 어디로 빨려 들어가는 거야?!",
+                              "Whoa, the screen is warping! Gyeon-yu, where are we getting sucked into?!"),
+                        pline("pro_gyeonyu_wake", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "바다 냄새가 나는데... 맙소사, 기원전 밀레토스 항구까지 날아온 모양이군.",
+                              "Salt air... Good grief, we've landed in ancient Miletus Harbor."),
+                    ],
+                    choices: vec![],
+                });
+                self.state.events.push("evolve:8bit-bw".into());
+            }
+
+            // --- Scene 1: Miletus Harbor (Thales) ---
+            "inspect-sea" => {
+                self.add_clue("sea");
+                self.state.score += 15;
+                self.state.last_outcome = "clue:sea".into();
+                self.state.dialogue = vec![
+                    d("견유", "detective", "에게해 바닷물. 액체 상태의 물이 항구를 가득 채우고 있어.", "The Aegean Sea—liquid water filling the entire harbor."),
+                ];
             }
             "inspect-steam" => {
-                self.add_clue("miletus-steam");
-                self.state.score += 5;
-                self.state.last_outcome = "clue".into();
+                self.add_clue("steam");
+                self.state.score += 15;
+                self.state.last_outcome = "clue:steam".into();
                 self.state.dialogue = vec![
-                    d("아포", "rabbit", "앗 뜨거! 솥에서 올라오는 김이 하늘로 올라가 구름이 되네!", "Hot! Steam rises straight off the pot and turns into clouds!"),
-                    d("견유", "dog", "기체로 변해도 본질은 같은 물질이야. 신의 마술이 아니지.", "Gas, yet the same underlying substance—no thunderbolt god required."),
+                    d("아포", "rabbit", "뜨거운 솥에서 김이 모락모락! 끓는 물이 기체로 변해 하늘로 올라가네!", "Hot kettle! Liquid water turning right into rising steam!"),
                 ];
-                self.state.rule_note_ko = "단서 확보 [기체: 증기] — 형태가 바뀌어도 뿌리는 하나.".into();
-                self.state.rule_note_en = "Clue [Vapor: Steam] — different form, same substance.".into();
             }
             "inspect-ice" => {
-                self.add_clue("miletus-ice");
-                self.state.score += 5;
-                self.state.last_outcome = "clue".into();
+                self.add_clue("ice");
+                self.state.score += 15;
+                self.state.last_outcome = "clue:ice".into();
                 self.state.dialogue = vec![
-                    d("견유", "dog", "단단한 얼음도 녹으면 결국 물이 되는군. 고체·액체·기체가 모두 한 뿌리야.", "Solid ice melts straight back into water. Solid, liquid, vapor—one root."),
-                    d("아포", "rabbit", "빙고! 이제 우물 속 탈레스 할아버지한테 가서 뽐내자!", "Bingo! Let's go brag to Thales in his well!"),
+                    d("견유", "detective", "단단한 얼음 덩어리. 차가워지면 물이 돌처럼 굳는군.", "Solid ice blocks—water frozen hard as stone."),
                 ];
-                self.state.rule_note_ko = "단서 확보 [고체: 얼음] — 이제 탈레스에게 '아르케: 물'을 제시할 수 있다!".into();
-                self.state.rule_note_en = "Clue [Solid: Ice] — ready to present Arche: Water to Thales!".into();
             }
             "talk-thales" => {
-                self.state.last_outcome = "talk".into();
-                if self.state.turn >= 55 {
-                    self.apply_fallacy(
-                        "단서를 살피지 않고 같은 질문만 반복해 탐구가 정체되었다.",
-                        "Repeating the same question without inspecting clues stalled the case.",
-                        vec![d("탈레스", "philosopher", "말만 묻지 말고 항구의 바다·증기·얼음을 직접 살펴보게!", "Stop repeating—go inspect the sea, steam, and ice!")],
-                    );
-                } else {
-                    self.state.dialogue = vec![
-                        d("탈레스", "philosopher", "신들의 이야기 대신, 항구의 바다·증기·얼음을 직접 살펴보게! 세 모습이 가리키는 하나의 근원이 보일 걸세.", "Skip the myths—inspect the harbor sea, steam, and ice! You'll see one natural root behind all three."),
-                        d("아포", "rabbit", "우물 밖으로 나오실 생각은 없으세요?", "Any plans to climb out of the well first?"),
-                    ];
+                self.state.last_outcome = "talk:thales".into();
+                let mut choices = Vec::new();
+                if self.has_clue("sea") && self.has_clue("steam") && self.has_clue("ice") {
+                    choices.push(pchoice("propose-arche-water", "바다·증기·얼음의 공통 근원은 '물(아르케)'입니다!", "Sea, steam, and ice share one principle: Water (Arche)!"));
                 }
+                choices.push(pchoice("claim-poseidon-myth", "포세이돈이 화가 나서 파도가 치는 겁니다!", "Poseidon's anger moves the waves!"));
+                choices.push(pchoice("claim-random-magic", "세상은 원인 없는 우연과 마법뿐이죠.", "It's all just random causeless magic."));
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "miletus_thales".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "thales".into(),
+                    lines: vec![
+                        pline("s1_thales_open", "thales", "탈레스", "Thales", "밀레토스의 자연철학자", "Philosopher of Miletus", "right",
+                              "신화 말고, 자연 안에서 답을 찾아보게! 바다와 증기와 얼음을 관통하는 근원이 무엇인가?",
+                              "Look within nature, not myth! What single principle runs through sea, steam, and ice?"),
+                        pline("s1_apo_banter", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "left",
+                              "포세이돈 삼지창으로 찌르면 파도가 치는 거 아니었어요? 아, 할아버지 눈빛이 무섭네!",
+                              "Wait, isn't it Poseidon poking the sea with a trident? Yikes, tough crowd!"),
+                    ],
+                    choices,
+                });
             }
             "propose-arche-water" => {
                 self.add_concept("arche-water");
-                self.mark_scene_solved(0);
-                self.state.chest_ready = true;
-                self.state.score += 20;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved".into();
-                self.state.events.push("solved:K1".into());
-                self.state.events.push("chest-spawn:1".into());
-                self.state.dialogue = vec![
-                    d("견유", "dog", "탈레스 선생, 바다·증기·얼음 모두 하나의 자연 원리 '물(아르케)'의 변신입니다.", "Thales, sea, steam, and ice are all transformations of one natural arche: water."),
-                    d("탈레스", "philosopher", "정확하네! 신화(뮈토스)에서 이성(로고스)으로 첫걸음을 뗐군. 저기 빛나는 '진화의 궤'를 열어보게!", "Spot on! That's the leap from mythos to logos. Open that glowing Evolution Chest!"),
-                ];
-                self.state.rule_note_ko = "✅ K1 해결 [아르케: 물] — 신화가 아닌 자연 내부 원리로 세계를 설명! 진화의 궤 #1을 클릭하라!".into();
-                self.state.rule_note_en = "✅ K1 Solved [Arche: Water] — Natural logos over myth! Click Evolution Chest #1!".into();
-            }
-            "claim-poseidon-myth" => {
-                self.apply_fallacy(
-                    "자연 현상을 신의 기분(신화)으로 돌리면 철학적 탐구가 멈춘다 (K1 위반).",
-                    "Attributing tides to Poseidon's mood stays inside mythos rather than natural inquiry (K1).",
-                    vec![
-                        d("아포", "rabbit", "답은 포세이돈 삼지창이지! 바다에다 화풀이하신 거 아냐?", "Easy! Poseidon got mad and poked the sea with his trident!"),
-                        d("탈레스", "philosopher", "허허, 그건 시인 호메로스의 신화지 철학이 아니네. 자연 안에서 변치 않는 원리를 찾아보게!", "That's Homer's poetry, not natural philosophy! Look for an explanation inside nature."),
+                self.reward_solve(100, "K1");
+                self.mark_scene_solved(1);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "miletus_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "thales".into(),
+                    lines: vec![
+                        pline("s1_gyeonyu_solve", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "액체 바다, 기체 증기, 고체 얼음. 모습만 다를 뿐 전부 물이라는 하나의 자연 원리, 아르케로군.",
+                              "Liquid sea, gaseous steam, solid ice—different forms of one immanent principle: water."),
+                        pline("s1_thales_praise", "thales", "탈레스", "Thales", "밀레토스의 자연철학자", "Philosopher of Miletus", "right",
+                              "훌륭하군, 탐정. 신화의 장막을 걷어낸 순간, 세계에 다시 색채가 돌아올 걸세!",
+                              "Well reasoned, detective! Lifting the veil of myth restores color to the world!"),
                     ],
-                );
+                    choices: vec![],
+                });
             }
-            "claim-random-magic" => {
-                self.apply_fallacy(
-                    "모든 변화를 원인 없는 우연이라 포기하면 아르케(근원 법칙)를 찾을 수 없다 (K1 위반).",
-                    "Dismissing nature as pure randomness abandons the search for an underlying arche (K1).",
-                    vec![
-                        d("아포", "rabbit", "그냥 세상이 랜덤 가챠로 돌아가는 거 아닐까요?", "Maybe reality is just pure RNG with zero underlying rules?"),
-                        d("탈레스", "philosopher", "질서(코스모스)를 포기하면 탐구도 끝나네. 항구의 세 물질을 먼저 관찰해보게!", "Abandon cosmic order and inquiry dies. Observe the three forms in the harbor first!"),
-                    ],
-                );
-            }
+            "claim-poseidon-myth" => self.penalize("신화적 의인화 오류", "mythic-personification", "신들의 변덕이 아니라 자연 내부의 원리를 찾아야 해.", "Look for an immanent natural principle, not mythic gods."),
+            "claim-random-magic" => self.penalize("반자연적 우연론", "causeless-magic", "관찰 가능한 변화 속에는 일관된 법칙이 숨어 있어.", "Consistent natural laws underlie observable change."),
             "open-chest-color" => {
-                self.state.evolved_count = 1;
-                self.state.score += 15;
-                self.enter_scene(1);
+                self.state.max_unlocked_era = self.state.max_unlocked_era.max(Era::Bit8Color);
+                self.state.era = self.effective_era_for_scene(self.state.scene_idx);
+                self.state.evolved_count = self.state.evolved_count.max(2);
+                self.state.chest_ready = false;
+                self.state.score += 50;
+                if self.state.difficulty == 0 { self.state.lucidity = self.state.max_lucidity; }
+                self.state.last_outcome = "evolve:8bit-color".into();
                 self.state.evolution_ceremony = Some(evolution_ceremony(Era::Bit8Color));
-                self.state.last_outcome = "evolved".into();
+                self.state.dialogue = vec![
+                    d("아포", "rabbit", "우와, 세상에 색깔이 돌아왔어! 저쪽 오른쪽 부두 길로 에페소스랑 아테네까지 걸어갈 수 있대!", "Whoa, color is back! And the eastern coastal path to Ephesus and Athens just opened!"),
+                ];
                 self.state.events.push("evolve:8bit-color".into());
             }
 
-            // ── Scene 1: Ephesus River & Elea Gate (8-bit Color, K2) ──
+            // --- Scene 2: Ephesus & Elea ---
             "inspect-heraclitus-river" => {
-                self.add_clue("heraclitus-flux");
-                self.state.score += 6;
-                self.state.last_outcome = "clue".into();
-                self.state.dialogue = vec![
-                    d("헤라클레이토스", "philosopher", "판타 레이(만물은 흐른다)! 네가 방금 발을 담근 강물은 이미 흘러갔네. 하지만 그 흐름을 관통하는 로고스(질서)는 살아있지.", "Panta rhei—everything flows! The water you touched is gone, yet the Logos governing the flux endures."),
-                    d("아포", "rabbit", "그럼 내가 방금 먹은 간식도 이미 흘러갔으니 한 개 더 먹어도 되는 거네!", "So the snack I just ate already flowed away—time for seconds!"),
-                ];
-                self.state.rule_note_ko = "단서 확보 [만물유전] — 감각 세계의 끊임없는 변화와 흐름.".into();
-                self.state.rule_note_en = "Clue [Panta Rhei] — ceaseless flux of the sensory world.".into();
+                self.add_clue("heraclitus");
+                self.state.score += 20;
+                self.state.last_outcome = "clue:heraclitus".into();
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "ephesus_heraclitus".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "heraclitus".into(),
+                    lines: vec![
+                        pline("s2_heraclitus", "heraclitus", "헤라클레이토스", "Heraclitus", "에페소스의 불꽃 철학자", "Philosopher of Flux", "right",
+                              "같은 강물에 두 번 발을 담글 수는 없네. 불꽃처럼 만물은 끊임없이 흐르고 변하니까!",
+                              "You can never step into the same river twice—all things flow like living fire!"),
+                    ],
+                    choices: vec![],
+                });
             }
             "inspect-parmenides-sphere" => {
-                self.add_clue("parmenides-being");
-                self.state.score += 6;
-                self.state.last_outcome = "clue".into();
+                self.add_clue("parmenides");
+                self.state.score += 20;
+                self.state.last_outcome = "clue:parmenides".into();
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "ephesus_parmenides".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "parmenides".into(),
+                    lines: vec![
+                        pline("s2_parmenides", "parmenides", "파르메니데스", "Parmenides", "엘레아의 존재 철학자", "Sage of Unchanging Being", "right",
+                              "감각에 속지 말게. 참된 존재는 태어나지도 사라지지도 않는, 흔들림 없는 하나의 구일 뿐이야.",
+                              "Distrust your senses. True Being is one timeless, unchanging sphere."),
+                    ],
+                    choices: vec![],
+                });
+            }
+            "talk-ferryman" => {
+                self.state.last_outcome = "talk:ferryman".into();
                 self.state.dialogue = vec![
-                    d("파르메니데스", "philosopher", "감각은 너를 속인다! 오직 이성으로 파악되는 '존재'만이 영원하고 불변하며 완벽한 구처럼 하나이니라.", "Senses deceive! Only rational Being is eternal, unified, and unchanging like a perfect sphere."),
-                    d("견유", "dog", "변화하는 감각(강)과 불변하는 이성(구)... 둘의 긴장이 서양 철학의 엔진이 됐군.", "Changing senses vs unchanging reason—their tension powers all Western philosophy."),
+                    d("견유", "detective", "왼쪽 화로의 헤라클레이토스와 오른쪽 돌문의 파르메니데스를 모두 조사해야 뱃사공을 설득할 수 있군.", "Inspect both Heraclitus on the left and Parmenides on the right to settle the ferryman's paradox."),
                 ];
-                self.state.rule_note_ko = "단서 확보 [불변의 존재] — 이제 뱃사공의 역설을 풀 수 있다!".into();
-                self.state.rule_note_en = "Clue [Unchanging Being] — ready to resolve the ferryman's paradox!".into();
             }
             "resolve-ferryman-dialectic" => {
                 self.add_concept("flux-and-being");
-                self.mark_scene_solved(1);
-                self.state.chest_ready = true;
-                self.state.score += 22;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved".into();
-                self.state.events.push("solved:K2".into());
-                self.state.events.push("chest-spawn:2".into());
-                self.state.dialogue = vec![
-                    d("견유", "dog", "뱃사공 양반, 강물은 매 순간 흐르지만(유전), 강이라는 정체성과 항로의 법칙(로고스·존재)은 유지됩니다. 노를 저으시죠.", "Ferryman, the water flows constantly (flux), yet the river's identity and laws persist (being). Row us across."),
-                    d("아포", "rabbit", "오, 배가 떴다! 그리고 강둑에 반짝이는 진화의 궤 #2가 나타났어!", "Aha, we're sailing! And Evolution Chest #2 just popped up on the bank!"),
-                ];
-                self.state.rule_note_ko = "✅ K2 해결 [유전과 불변] — 변화하는 현상과 변치 않는 법칙의 긴장을 파악! 진화의 궤 #2 클릭!".into();
-                self.state.rule_note_en = "✅ K2 Solved [Flux vs Being] — Tension between becoming and being grasped! Open Chest #2!".into();
-            }
-            "fallacy-deny-motion" => {
-                self.apply_fallacy(
-                    "변화를 완전히 부정하면 현실의 항해와 경험 세계를 설명할 수 없다 (K2 극단 오류).",
-                    "Denying all change paralyzes action in the empirical world (K2 extreme fallacy).",
-                    vec![
-                        d("아포", "rabbit", "움직임은 전부 착시래! 그냥 가만히 있으면 아테네가 알아서 오겠지!", "Motion is an illusion! If we freeze, Athens will teleport to us!"),
-                        d("견유", "dog", "아포, 배가 제자리에 묶여서 1시간째 모기만 뜯기고 있어.", "Apo, we've been eaten by 8-bit mosquitoes in the exact same spot for an hour."),
+                self.reward_solve(110, "K2");
+                self.mark_scene_solved(2);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "ephesus_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "apo".into(),
+                    lines: vec![
+                        pline("s2_gyeonyu_solve", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "강물은 매 순간 변하지만, 강이라는 존재의 질서와 구조는 유지된다. 변화와 불변의 양면이군.",
+                              "The water changes each second, yet the river's structure and logos endure."),
+                        pline("s2_apo_cheer", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "right",
+                              "와, 파업하던 뱃사공이 다시 노를 젓기 시작했어! 역시 말싸움엔 탐정이 최고라니까!",
+                              "Awesome, the ferryman is rowing again! Never bet against detective logic!"),
                     ],
-                );
+                    choices: vec![],
+                });
+                self.check_ancient_part1_win();
             }
-            "fallacy-chaos-flux" => {
-                self.apply_fallacy(
-                    "동일성과 법칙(로고스)을 전부 부정하면 말도 약속도 성립하지 않는다 (K2 극단 오류).",
-                    "Pure flux without any enduring Logos makes identity and language impossible (K2).",
-                    vec![
-                        d("아포", "rabbit", "1초 전의 나랑 지금 나는 다른 토끼니까 뱃삯 안 내도 되지?", "The rabbit from one second ago isn't me, so I owe zero ferry fare!"),
-                        d("헤라클레이토스", "philosopher", "내 말을 오해했군! 만물은 흐르되, 그 안엔 변치 않는 척도(로고스)가 있네. 뱃삯은 내야지!", "You missed my point! Flux still obeys a constant Logos—pay the ferryman!"),
-                    ],
-                );
-            }
-            "open-chest-16bit" => {
-                self.state.evolved_count = 2;
-                self.state.score += 18;
-                self.enter_scene(2);
-                self.state.evolution_ceremony = Some(evolution_ceremony(Era::Bit16Scumm));
-                self.state.last_outcome = "evolved".into();
-                self.state.events.push("evolve:16bit-scumm".into());
-            }
+            "fallacy-deny-motion" => self.penalize("극단적 부동론", "extreme-immobility", "변화를 전면 부정하면 현실의 항해와 경험 자체가 설명되지 않아.", "Denying all motion leaves lived experience unexplained."),
+            "fallacy-chaos-flux" => self.penalize("극단적 무질서 유전론", "chaotic-flux", "질서(로고스) 없는 순수 혼돈만 주장하면 정체성 자체가 무너져.", "Pure flux without logos destroys all identity."),
 
-            // ── Scene 2: Athenian Agora (16-bit VGA, Socrates & Gorgias, K3) ──
+            // --- Scene 3: Athens Agora (Socrates) ---
             "inspect-delphi-pillar" => {
-                self.add_clue("delphi-inscription");
-                self.state.score += 6;
-                self.state.last_outcome = "clue".into();
+                self.add_clue("delphi");
+                self.state.score += 20;
+                self.state.last_outcome = "clue:delphi".into();
                 self.state.dialogue = vec![
-                    d("견유", "dog", "기둥에 '너 자신을 알라'고 새겨져 있군. 소크라테스가 평생 붙들고 늘어진 신탁이야.", "Carved on the marble: 'Know Thyself.' Socrates built his whole life around this riddle."),
-                    d("아포", "rabbit", "난 나에 대해 잘 아는데? 당근을 좋아하고 소피스트를 싫어하는 토끼!", "I know myself! I like carrots and hate smug Sophists!"),
+                    d("견유", "detective", "'너 자신을 알라.' 델포이의 신탁이로군. 스스로 모른다는 자각이 지혜의 시작이야.", "'Know thyself.' Recognizing one's own ignorance is the true start of wisdom."),
                 ];
-                self.state.rule_note_ko = "단서 확보 [델포이 신탁] — 소크라테스와 대화해 산파술을 익히자.".into();
-                self.state.rule_note_en = "Clue [Delphi Oracle] — speak with Socrates to learn Elenchus.".into();
             }
             "talk-socrates" => {
-                self.add_clue("socrates-elenchus");
-                self.add_concept("elenchus");
-                self.state.score += 8;
-                self.state.last_outcome = "clue".into();
-                self.state.dialogue = vec![
-                    d("소크라테스", "philosopher", "저 고르기아스는 '정의란 강자의 이익'이라 주장하면서, 동시에 '강자도 실수할 수 있다'고 인정했네. 자, 반문으로 두 전제를 부딪쳐보게!", "Gorgias claims 'justice is the advantage of the stronger,' yet admits rulers make mistakes. Collide those two premises with a question!"),
-                    d("견유", "dog", "상대의 논리로 상대의 확신을 깨는 산파술(엘렌코스)... 깔끔하군!", "Using the opponent's own premises to shatter false certainty—classic Elenchus!"),
-                ];
-                self.state.rule_note_ko = "개념 획득 [산파술] — 이제 고르기아스에게 모순을 반문하라!".into();
-                self.state.rule_note_en = "Concept [Elenchus] — question Gorgias's self-contradiction!".into();
+                self.add_clue("socrates-talked");
+                self.add_concept("socratic-ignorance");
+                self.state.score += 20;
+                self.state.last_outcome = "talk:socrates".into();
+                let mut choices = Vec::new();
+                if self.has_clue("delphi") {
+                    choices.push(pchoice("apply-elenchus-gorgias", "반례 질문(산파술)으로 소피스트의 모순을 드러낸다", "Cross-examine the sophist with Socratic counterexamples"));
+                }
+                choices.push(pchoice("buy-sophist-tonic", "소피스트의 화려한 만병통치 궤변약을 산다", "Buy the sophist's flashy rhetoric tonic"));
+                choices.push(pchoice("shout-over-sophist", "그냥 목소리를 크게 질러 제압한다", "Just shout louder than the sophist"));
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "agora_socrates".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "socrates".into(),
+                    lines: vec![
+                        pline("s3_socrates_open", "socrates", "소크라테스", "Socrates", "아테네의 등에", "Gadfly of Athens", "right",
+                              "자네, 정말로 자기가 안다고 믿는가? 나는 내가 아무것도 모른다는 사실 하나만은 분명히 안다네.",
+                              "Are you certain you truly know? One thing I know is that I know nothing."),
+                    ],
+                    choices,
+                });
             }
             "apply-elenchus-gorgias" => {
-                self.add_concept("socratic-ignorance");
-                self.mark_scene_solved(2);
-                self.state.score += 24;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved".into();
-                self.state.events.push("solved:K3".into());
-                self.enter_scene(3);
-                self.state.dialogue.insert(
-                    0,
-                    d("고르기아스", "philosopher", "어억... 강자가 실수해 자기에게 해로운 법을 만들면 그걸 따르는 게 불이익이 되잖아?! 내가... 사실 정의를 몰랐군!", "Gah... if a ruler mistakenly passes a law harming himself, obeying it isn't his advantage! I... didn't actually know justice!"),
-                );
-                self.state.rule_note_ko = "✅ K3 해결 [산파술·무지의 지] — 플라톤의 동굴로 입장! 벽 그림자에 속지 말라.".into();
-                self.state.rule_note_en = "✅ K3 Solved [Elenchus] — Entering Plato's Cave! Don't mistake shadows for reality.".into();
-            }
-            "buy-sophist-tonic" => {
-                self.apply_fallacy(
-                    "진리 탐구 대신 상대주의적 수사학(말빨)에 기대면 참된 앎에 도달할 수 없다 (K3 위반).",
-                    "Buying persuasive rhetoric instead of testing truth commits the Sophist fallacy (K3).",
-                    vec![
-                        d("아포", "rabbit", "꿀꺽! 어라? 맛은 달달한데 내가 무슨 말을 하는지 나도 모르겠어!", "Gulp! Tastes sweet, and now I'm confidently arguing nonsense!"),
-                        d("소크라테스", "philosopher", "설득력과 진리는 다르다네. 거짓을 그럴듯하게 꾸미는 건 지혜가 아니야!", "Persuasion is not truth. Polishing a falsehood never makes it wisdom!"),
+                self.add_concept("elenchus");
+                self.reward_solve(120, "K3");
+                self.mark_scene_solved(3);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "agora_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "socrates".into(),
+                    lines: vec![
+                        pline("s3_gyeonyu_ask", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "화려한 궤변으로 진실을 파는 소피스트에게 반례를 던져, 스스로 모순을 깨닫게 만드는 산파술이군.",
+                              "Asking pointed counterexamples until the sophist's own claim collapses—Socratic elenchus."),
+                        pline("s3_socrates_praise", "socrates", "소크라테스", "Socrates", "아테네의 등에", "Gadfly of Athens", "right",
+                              "바로 그것일세! 질문을 멈추지 않는 영혼만이 가짜 지혜를 꿰뚫어 볼 수 있지.",
+                              "Precisely! Only an unceasing questioner pierces counterfeit wisdom."),
+                        pline("s3_apo_quip", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "left",
+                              "질문에 질문으로 답하기... 나도 집세 독촉할 때 써먹어야겠다!",
+                              "Answering questions with questions... totally using that on my landlord!"),
                     ],
-                );
+                    choices: vec![],
+                });
+                self.check_ancient_part1_win();
             }
-            "shout-over-sophist" => {
-                self.apply_fallacy(
-                    "근거 없는 고함과 힘의 호소는 전제의 모순을 검증하는 산파술이 아니다 (K3 위반).",
-                    "Shouting down an opponent skips rational examination (K3 violation).",
-                    vec![
-                        d("아포", "rabbit", "야아아!! 네가 틀렸어!! 내 목소리가 더 크니까 내가 이겼어!!", "HEY!! YOU'RE WRONG!! I'M LOUDER SO I WIN!!"),
-                        d("견유", "dog", "고르기아스가 미소 지으며 관객 박수를 싹쓸이했어, 아포. 질문으로 무너뜨려야 해.", "Gorgias just smiled and won the crowd, Apo. We need a razor-sharp question."),
-                    ],
-                );
-            }
+            "buy-sophist-tonic" => self.penalize("궤변 수용 오류", "sophist-rhetoric", "그럴듯한 수사에 속지 말고 정의의 일관성을 따져 물어야 해.", "Don't buy flashy rhetoric—test its logical consistency."),
+            "shout-over-sophist" => self.penalize("위력 호소 오류", "ad-baculum", "목소리 크기가 아니라 반례와 논리로 모순을 밝혀야 해.", "Counterexamples expose falsehood, not volume."),
 
-            // ── Scene 3: Plato's Cave (16-bit VGA Dynamic Torchlight, K4) ──
+            // --- Scene 4: Plato's Cave ---
             "turn-prisoner-head" => {
-                self.add_clue("cave-turn-prisoner");
-                self.state.score += 8;
-                self.state.last_outcome = "clue".into();
+                self.add_clue("turned-head");
+                self.state.score += 20;
+                self.state.last_outcome = "clue:turned-head".into();
                 self.state.dialogue = vec![
-                    d("견유", "dog", "고개를 돌려보시죠. 평생 보던 벽이 아니라 등 뒤를 봐야 합니다.", "Turn your neck around—stop staring at the wall and look behind you."),
-                    d("플라톤", "philosopher", "처음엔 불빛 때문에 눈이 시리겠지만, 그것이 깨달음의 시작(페리아고게, 영혼의 전향)이오. 이제 뒤편 모닥불을 살펴보시오.", "Your eyes will ache at first—that's periagoge, the turning of the soul. Inspect the fire behind!"),
+                    d("견유", "detective", "벽에서 고개를 돌리니 비로소 뒤편의 모닥불과 인형 막대가 눈에 들어오는군.", "Turning away from the wall reveals the fire and puppet parapet behind."),
                 ];
-                self.state.rule_note_ko = "단서 확보 [영혼의 전향] — 뒤편의 모닥불과 인형술사를 조사하라.".into();
-                self.state.rule_note_en = "Clue [Turning the Soul] — inspect the cave fire and puppeteers.".into();
             }
             "inspect-cave-fire" => {
-                self.add_clue("cave-fire-puppets");
-                self.state.score += 8;
-                self.state.last_outcome = "clue".into();
-                self.state.dialogue = vec![
-                    d("아포", "rabbit", "세상에! 벽의 말 그림자는 불 앞에서 나무 인형을 흔들어서 만든 거였잖아?!", "No way! The wall horses were just wooden puppets waved in front of a campfire?!"),
-                    d("견유", "dog", "감각 세계의 현상은 모사에 불과해. 하지만 저 불빛도 진짜 태양이 아니야—저 위 동굴 출구로 나가자!", "Sensory appearances are copies of copies. Even this fire isn't the real sun—let's climb to the exit!"),
-                ];
-                self.state.rule_note_ko = "단서 확보 [모닥불의 진실] — 이제 동굴 밖 [이데아의 태양]으로 올라가라!".into();
-                self.state.rule_note_en = "Clue [Fire & Puppets] — ascend to the Sun of the Good outside!".into();
+                self.add_clue("cave-fire");
+                self.state.score += 20;
+                self.state.last_outcome = "clue:cave-fire".into();
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "cave_fire_reveal".into(),
+                    left_char: "apo".into(),
+                    right_char: "plato".into(),
+                    lines: vec![
+                        pline("s4_apo_cave", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "left",
+                              "어, 진짜네! 벽에 비친 괴물이 알고 보니 횃불 앞 나무 인형 그림자였잖아!",
+                              "Whoa, for real! The wall monsters were just wooden puppets in front of the fire!"),
+                        pline("s4_plato_open", "plato", "플라톤", "Plato", "아카데미아의 철학자", "Philosopher of the Academy", "right",
+                              "고개를 돌려보게. 평생 동굴 벽의 그림자만 본 자에겐, 그 어둠이 세상의 전부로 보인다네.",
+                              "Turn your gaze. To those who know only wall shadows, darkness seems the entire world."),
+                    ],
+                    choices: if self.has_clue("turned-head") {
+                        vec![
+                            pchoice("ascend-to-sun-idea", "그림자를 넘어 동굴 밖 태양(이데아)으로 오른다", "Ascend past the fire to the Sun of Forms"),
+                            pchoice("claim-fire-is-sun", "모닥불이 진짜 태양이라고 결론 내린다", "Conclude the campfire is the real Sun"),
+                        ]
+                    } else { vec![] },
+                });
+            }
+            "talk-plato" => {
+                self.state.last_outcome = "talk:plato".into();
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "cave_plato_talk".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "plato".into(),
+                    lines: vec![
+                        pline("s4_plato_open", "plato", "플라톤", "Plato", "아카데미아의 철학자", "Philosopher of the Academy", "right",
+                              "고개를 돌려보게. 평생 동굴 벽의 그림자만 본 자에겐, 그 어둠이 세상의 전부로 보인다네.",
+                              "Turn your gaze. To those who know only wall shadows, darkness seems the entire world."),
+                    ],
+                    choices: vec![
+                        pchoice("worship-wall-shadows", "그림자야말로 유일한 현실입니다", "Wall shadows are the only reality"),
+                        pchoice("claim-fire-is-sun", "동굴 안 모닥불이 진리의 태양입니다", "The cave fire itself is the true Sun"),
+                    ],
+                });
             }
             "ascend-to-sun-idea" => {
                 self.add_concept("form-of-good");
-                self.mark_scene_solved(3);
-                self.state.score += 24;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved".into();
-                self.state.events.push("solved:K4".into());
-                self.enter_scene(4);
-                self.state.dialogue.insert(
-                    0,
-                    d("플라톤", "philosopher", "눈부신 태양—선의 이데아를 보았소! 그림자(감각)와 본질(이데아)을 가를 줄 아는 탐정이 되었군.", "You've beheld the Sun—the Form of the Good! Now you tell shadow from true reality."),
-                );
-                self.state.rule_note_ko = "✅ K4 해결 [이데아론] — 파트 1 최종장 아리스토텔레스의 리케이온 입장!".into();
-                self.state.rule_note_en = "✅ K4 Solved [Forms] — Welcome to Part 1 Finale: Aristotle's Lyceum!".into();
-            }
-            "worship-wall-shadows" => {
-                self.apply_fallacy(
-                    "벽의 그림자(감각적 모사)만 분석해선 참된 실재(이데아)에 도달할 수 없다 (K4 위반).",
-                    "Treating sensory shadows on the cave wall as ultimate reality misses the Forms (K4).",
-                    vec![
-                        d("아포", "rabbit", "이 그림자 말, 다리가 3미터야! 최우수 경주마로 뽑아야 해!", "This shadow horse has ten-foot legs! Best racehorse ever!"),
-                        d("플라톤", "philosopher", "그림자 전문가 상을 받아봤자 여전히 사슬에 묶인 죄수일 뿐이오. 고개를 돌리시오!", "Winning shadow-guessing trophies still leaves you in chains. Turn around!"),
+                self.reward_solve(130, "K4");
+                self.mark_scene_solved(4);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "cave_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "plato".into(),
+                    lines: vec![
+                        pline("s4_gyeonyu_solve", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "감각이 비추는 그림자를 넘어, 변치 않는 본질인 이데아와 태양을 향해 걸어 나가야 해.",
+                              "Beyond sensory shadows lies the unchanging essence—the Forms illuminated by the Sun."),
+                        pline("s4_plato_praise", "plato", "플라톤", "Plato", "아카데미아의 철학자", "Philosopher of the Academy", "right",
+                              "동굴 밖의 빛은 처음엔 눈부시지만, 진정한 앎은 언제나 그 빛 너머에 있다네.",
+                              "Sunlight dazzles at first, yet genuine knowledge always waits beyond the cave."),
                     ],
-                );
+                    choices: vec![],
+                });
+                self.check_ancient_part1_win();
             }
-            "claim-fire-is-sun" => {
-                self.apply_fallacy(
-                    "동굴 속 인공 불빛을 최종 진리라 멈추면 태양(선의 이데아)을 보지 못한다 (K4 위반).",
-                    "Mistaking the cave's fire for the sun stops short of the intelligible realm (K4).",
-                    vec![
-                        d("아포", "rabbit", "모닥불 찾았으니 수사 종료! 여기서 마시멜로 구워 먹자!", "Found the campfire, case closed! Break out the marshmallows!"),
-                        d("견유", "dog", "저 위에서 쏟아지는 진짜 햇빛이 안 보여, 아포? 한 층 더 올라가야 해.", "See that blinding daylight pouring from above, Apo? One level higher."),
-                    ],
-                );
-            }
+            "worship-wall-shadows" => self.penalize("감각 환상 고착", "shadow-fixation", "그림자만 믿으면 진짜 원인을 영원히 놓쳐 버려.", "Clinging to shadows blinds you to reality."),
+            "claim-fire-is-sun" => self.penalize("인공 광원 오인", "fire-mistaken-for-sun", "동굴 속 인공 불빛은 바깥 태양의 희미한 복제일 뿐이야.", "The cave fire is merely a dim copy of the outside Sun."),
 
-            // ── Scene 4: Aristotle's Lyceum (16-bit Part 1 Finale, K5 & K6) ──
-            "identify-final-cause" => {
-                self.add_clue("aristotle-telos");
-                self.state.score += 14;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved-sub".into();
-                self.state.events.push("solved:K6".into());
-                self.state.dialogue = vec![
-                    d("견유", "dog", "대리석(질료인), 설계(형상인), 조각가(작용인)를 넘어 이 조각상을 존재하게 하는 궁극 이유는 '시민들에게 미덕을 일깨우는 목적(목적인·텔로스)'입니다.", "Beyond marble, blueprint, and sculptor, the statue's ultimate cause is its purpose (Telos): inspiring civic virtue."),
-                    d("아리스토텔레스", "philosopher", "훌륭하오! 사물의 본질은 '무엇을 위해 존재하는가(목적인)'에서 완성되오.", "Superb! A thing is fully understood through its Final Cause—its telos."),
-                ];
-                if self.has_clue("aristotle-mean") {
-                    self.complete_lyceum();
-                } else {
-                    self.state.rule_note_ko = "✅ K6 해결 [목적인]! 이제 황금 저울에서 중용(K5)을 맞춰라.".into();
-                    self.state.rule_note_en = "✅ K6 Solved [Telos]! Now balance the Golden Mean scale (K5).".into();
-                }
-            }
-            "fallacy-only-marble" => {
-                self.apply_fallacy(
-                    "재료(질료인)만으로 사물을 환원하면 형상·작용·목적인을 놓친다 (K6 위반).",
-                    "Reducing a statue purely to raw marble ignores formal, efficient, and final causes (K6).",
+            // --- Scene 5: Aristotle's Lyceum ---
+            "talk-aristotle" => {
+                self.state.last_outcome = "talk:aristotle".into();
+                let choices = if !self.has_clue("final-cause") {
                     vec![
-                        d("아포", "rabbit", "어차피 그냥 돌덩이 아니야? 문진으로 쓰면 딱 좋겠네!", "It's just a chunk of rock, right? Great paperweight!"),
-                        d("아리스토텔레스", "philosopher", "대리석은 질료인일 뿐이오. 도토리가 참나무로 자라듯 사물엔 목적(텔로스)이 있소!", "Marble is only the material cause. Like an acorn becoming an oak, things have a telos!"),
+                        pchoice("identify-final-cause", "질료·형상·작용·목적의 4원인으로 조각상을 이해한다", "Analyze the statue via all Four Causes"),
+                        pchoice("fallacy-only-marble", "조각상은 그저 대리석 재료 덩어리일 뿐이다", "It's nothing more than raw marble"),
+                    ]
+                } else {
+                    vec![
+                        pchoice("balance-golden-mean", "무모함과 비겁함 사이의 중용(용기)을 선택한다", "Choose Courage as the Golden Mean"),
+                        pchoice("fallacy-recklessness", "무조건 돌진하는 무모함이 용기다", "Recklessness is true courage"),
+                        pchoice("fallacy-cowardice", "모든 위험을 회피하는 것이 현명함이다", "Avoiding every risk is wisdom"),
+                    ]
+                };
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "lyceum_aristotle".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "aristotle".into(),
+                    lines: vec![
+                        pline("s5_aristotle_open", "aristotle", "아리스토텔레스", "Aristotle", "리케이온의 스승", "Master of the Lyceum", "right",
+                              "대리석 덩어리만 보고는 조각상을 알 수 없지. 재료, 형태, 만든 이, 그리고 목적까지 네 원인을 보게.",
+                              "Raw marble alone cannot explain a statue. Look to all four causes: material, form, maker, and purpose."),
                     ],
-                );
+                    choices,
+                });
+            }
+            "identify-final-cause" => {
+                self.add_clue("final-cause");
+                self.reward_solve(70, "K5");
+                self.state.dialogue = vec![
+                    d("견유", "detective", "질료·형상·작용·목적의 4원인이 갖춰져야 비로소 조각상이 완성되는군! 이제 가운데 황금 천칭을 맞춰 보자.", "Material, formal, efficient, and final cause—all four complete the statue. Now for the golden scales!"),
+                ];
             }
             "balance-golden-mean" => {
-                self.add_clue("aristotle-mean");
-                self.state.score += 16;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved-sub".into();
-                self.state.events.push("solved:K5".into());
-                self.state.dialogue = vec![
-                    d("견유", "dog", "용기는 두려움 없는 무모함(만용)도, 무조건 도망치는 비겁함도 아닙니다. 상황에 맞게 이성으로 잡는 균형—중용(메소테스)이죠.", "Courage isn't reckless charge or timid flight—it's the rational mean fitted to the situation."),
-                    d("아리스토텔레스", "philosopher", "저울이 완벽한 수평을 이루었소! 덕은 양 극단 사이의 탁월한 균형이오.", "The golden scale stands level! Virtue is excellence between two vices."),
-                ];
-                if self.has_clue("aristotle-telos") {
-                    self.complete_lyceum();
-                } else {
-                    self.state.rule_note_ko = "✅ K5 해결 [중용]! 이제 대리석 조각상의 궁극 원인(K6)을 밝혀라.".into();
-                    self.state.rule_note_en = "✅ K5 Solved [Golden Mean]! Now identify the statue's Final Cause (K6).".into();
-                }
-            }
-            "fallacy-recklessness" => {
-                self.apply_fallacy(
-                    "과잉(만용)은 용기가 아니라 결함(악덕)이다. 중용은 양 극단을 피한다 (K5 위반).",
-                    "Recklessness is an excess vice, not the virtue of courage (K5).",
-                    vec![
-                        d("아포", "rabbit", "용기란 눈 감고 사자 입에 머리부터 집어넣는 거지!!", "Bravery means diving headfirst into a lion's mouth with eyes shut!!"),
-                        d("아리스토텔레스", "philosopher", "그건 용기가 아니라 만용(과잉)이오! 저울이 오른쪽으로 쾅 기울어졌군.", "That's recklessness, not courage! The scale slammed straight into excess."),
+                self.add_concept("telos-and-mean");
+                self.reward_solve(90, "K6");
+                self.mark_scene_solved(5);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "lyceum_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "aristotle".into(),
+                    lines: vec![
+                        pline("s5_gyeonyu_solve", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "용기란 무모함과 비겁함 사이의 적확한 균형, 즉 중용에서 완성되는 실천적 덕이군.",
+                              "Courage is practical virtue balanced right at the Golden Mean between recklessness and cowardice."),
+                        pline("s5_aristotle_praise", "aristotle", "아리스토텔레스", "Aristotle", "리케이온의 스승", "Master of the Lyceum", "right",
+                              "정확하네. 이제 고대의 기둥들이 모두 세워졌으니, 아고라의 사유의 문이 열릴 걸세.",
+                              "Exact. With the ancient pillars restored, the Gate of Reason in the Agora awakens."),
+                        pline("s5_apo_gate", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "left",
+                              "오오, 아고라 저쪽 문에서 빛이 새어 나와! 고대 다음 시대엔 뭐가 기다릴까?",
+                              "Ooh, light is pouring through the gate in the Agora! What waits beyond antiquity?"),
                     ],
-                );
+                    choices: vec![],
+                });
+                self.check_ancient_part1_win();
             }
-            "fallacy-cowardice" => {
-                self.apply_fallacy(
-                    "결핍(비겁) 역시 덕이 아니다. 덕은 결핍과 과잉 사이의 이성적 중용이다 (K5 위반).",
-                    "Cowardice is a deficiency vice; virtue requires the rational mean (K5).",
-                    vec![
-                        d("아포", "rabbit", "그럼 아예 침대 밑에 평생 숨어 있는 게 최강 지혜네!", "Then hiding under a blanket forever must be peak wisdom!"),
-                        d("견유", "dog", "저울이 왼쪽 바닥을 뚫고 내려갔어. 결핍도 과잉만큼이나 덕에서 멀어.", "The scale crashed through the floor on the left. Deficiency misses virtue just as badly."),
-                    ],
-                );
+            "fallacy-only-marble" => self.penalize("질료 환원 오류", "material-reductionism", "재료만 보면 왜 만들어졌는지(목적인)를 놓치게 돼.", "Reducing to raw matter misses form and purpose."),
+            "fallacy-recklessness" => self.penalize("지나침의 악덕(무모함)", "excess-recklessness", "과잉은 용기가 아니라 무모함이야.", "Excess is recklessness, not courage."),
+            "fallacy-cowardice" => self.penalize("모자람의 악덕(비겁함)", "deficiency-cowardice", "결핍은 신중함이 아니라 비겁함이야.", "Deficiency is cowardice, not prudence."),
+
+            // --- Global Ancient Evolution Chests ---
+            "open-chest-16bit" => {
+                self.state.max_unlocked_era = self.state.max_unlocked_era.max(Era::Bit16Scumm);
+                self.state.era = self.effective_era_for_scene(self.state.scene_idx);
+                self.state.evolved_count = self.state.evolved_count.max(3);
+                self.state.chest_ready = false;
+                self.state.score += 60;
+                if self.state.difficulty == 0 { self.state.lucidity = self.state.max_lucidity; }
+                self.state.last_outcome = "evolve:16bit-scumm".into();
+                self.state.evolution_ceremony = Some(evolution_ceremony(Era::Bit16Scumm));
+                self.state.events.push("evolve:16bit-scumm".into());
+                self.refresh_chest_ready();
             }
             "open-chest-svga" => {
-                self.state.evolved_count = 3;
-                self.state.score += 20;
-                if self.state.scenario == Scenario::AncientPart1 {
-                    self.state.status = GameStatus::Won;
-                    self.state.era = Era::SvgaPainterly;
-                    self.state.max_unlocked_era = Era::SvgaPainterly;
-                    self.state.evolution_ceremony = Some(evolution_ceremony(Era::SvgaPainterly));
-                    self.state.last_outcome = "won".into();
-                    self.state.events.push("won:ancient-part1".into());
-                } else {
-                    self.enter_scene(5);
-                    self.state.evolution_ceremony = Some(evolution_ceremony(Era::SvgaPainterly));
-                    self.state.last_outcome = "evolved".into();
-                    self.state.events.push("evolve:svga-painterly".into());
-                }
+                self.state.max_unlocked_era = self.state.max_unlocked_era.max(Era::SvgaPainterly);
+                self.state.evolved_count = self.state.evolved_count.max(4);
+                self.state.chest_ready = false;
+                self.state.score += 80;
+                if self.state.difficulty == 0 { self.state.lucidity = self.state.max_lucidity; }
+                self.state.last_outcome = "evolve:svga-painterly".into();
+                self.enter_scene(6, 0.14);
+                self.state.evolution_ceremony = Some(evolution_ceremony(Era::SvgaPainterly));
+                self.state.events.push("evolve:svga-painterly".into());
             }
 
-            // ── Scene 5: Ockham & Descartes Study (Part 2 Bridge, SVGA Painterly, K7 & K8) ──
+            // --- Scene 6: Ockham & Descartes Study ---
             "apply-ockham-razor" => {
-                self.add_clue("ockham-shaved");
+                self.add_clue("ockham-done");
                 self.add_concept("ockham-razor");
-                self.state.score += 18;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved-sub".into();
-                self.state.events.push("solved:K7".into());
+                self.reward_solve(90, "K7");
                 self.state.dialogue = vec![
-                    d("견유", "dog", "싹둑! 천사 17명과 보이지 않는 톱니바퀴를 잘라내니 단순한 자연 낙하 법칙만 깔끔히 남는군.", "Snip! Shave off the 17 invisible angels and clean natural gravity remains."),
-                    d("아포", "rabbit", "와, 방이 훨씬 넓어졌어! 이제 저쪽 데카르트 아저씨의 밀랍과 악마를 손볼 차례야!", "Way roomier! Now let's test Descartes's melting wax and that smug demon!"),
+                    d("견유", "detective", "오컴의 면도날로 군더더기 가설을 싹 쳐냈어! 이제 난로 앞 밀랍을 방법적 회의 렌즈로 살펴보자.", "Ockham's razor sliced away excess entities! Now test the hearth wax with Methodic Doubt."),
                 ];
-                self.state.rule_note_ko = "✅ K7 해결 [오컴의 면도날]! 이제 [방법적 회의] 렌즈를 켜고 코기토(K8)를 찾아라.".into();
-                self.state.rule_note_en = "✅ K7 Solved [Ockham's Razor]! Activate [Methodic Doubt] lens for Cogito (K8).".into();
-            }
-            "fallacy-add-angels" => {
-                self.apply_fallacy(
-                    "설명력을 높이지 못하는 잉여 가정을 덧붙이는 것은 오컴의 면도날에 어긋난다 (K7 위반).",
-                    "Multiplying unnecessary entities violates Ockham's Razor (K7).",
-                    vec![
-                        d("아포", "rabbit", "천사가 17명으로 부족하면 야근 전담 천사 3명 더 투입하자!", "If 17 angels aren't enough, hire three night-shift angels!"),
-                        d("견유", "dog", "가설만 20배로 불어나고 새로 예측되는 건 0개야. 면도날로 덜어내야지.", "Twenty times the assumptions, zero extra predictive power. Use the razor!"),
-                    ],
-                );
             }
             "toggle-doubt-lens" => {
+                self.add_clue("doubt-lens");
                 self.state.lens_active = true;
-                self.state.score += 8;
-                self.state.last_outcome = "lens".into();
-                self.state.events.push("lens:doubt".into());
+                self.state.score += 30;
+                self.state.last_outcome = "lens:doubt".into();
                 self.state.dialogue = vec![
-                    d("데카르트", "philosopher", "보시오! 불에 녹은 밀랍은 색도 향도 모양도 달라졌소. 심지어 악마가 내 꿈을 조작하고 있을지도 모르오... 그런데도 단 하나, 절대 의심할 수 없는 게 무엇이오?", "Look! Melted wax loses its smell, color, and shape. Even if a demon fakes my dreams—what single certainty survives doubt?"),
-                    d("견유", "dog", "잠깐... 지금 이 모든 걸 의심하고 있는 '생각하는 주체' 자체는 지워지지 않아!", "Wait—the mind actively doubting all this cannot be erased!"),
+                    d("견유", "detective", "방법적 회의 렌즈 작동! 눈앞의 밀랍은 녹아 모양이 바뀌지만, 의심하는 나의 정신만은 선명하군.", "Methodic Doubt lens active! Melting wax shifts shape, yet the doubting mind remains undeniable."),
                 ];
-                self.state.rule_note_ko = "방법적 회의 발동! 감각이 무너진 자리에서 악마에게 [코기토]로 반격하라!".into();
-                self.state.rule_note_en = "Methodic Doubt active! Counter the demon with the [Cogito]!".into();
+            }
+            "talk-descartes" => {
+                self.state.last_outcome = "talk:descartes".into();
+                let mut choices = Vec::new();
+                if !self.has_clue("ockham-done") {
+                    choices.push(pchoice("apply-ockham-razor", "오컴의 면도날로 불필요한 가설부터 덜어낸다", "Trim unnecessary hypotheses with Ockham's Razor"));
+                }
+                if self.has_clue("ockham-done") && self.has_clue("doubt-lens") {
+                    choices.push(pchoice("assert-cogito", "의심하고 있는 나의 사유, '코기토'만큼은 확실합니다!", "The doubting mind itself is certain: Cogito ergo sum!"));
+                }
+                choices.push(pchoice("fallacy-trust-melting-wax", "감각에 보이는 밀랍 모양을 그대로 믿겠습니다", "Trust the raw sensory appearance of wax"));
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "study_descartes".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "descartes".into(),
+                    lines: vec![
+                        pline("s6_descartes_open", "descartes", "데카르트", "Descartes", "근대 합리론의 아버지", "Father of Modern Rationalism", "right",
+                              "감각도 꿈도 나를 속일 수 있지. 모든 것을 의심할 때, 끝내 의심할 수 없는 단 하나가 무엇인가?",
+                              "Senses and dreams can both deceive. When you doubt everything, what single truth remains indubitable?"),
+                    ],
+                    choices,
+                });
             }
             "assert-cogito" => {
                 self.add_concept("cogito");
-                self.mark_scene_solved(5);
-                self.state.score += 24;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved".into();
-                self.state.events.push("solved:K8".into());
-                self.enter_scene(6);
-                self.state.dialogue.insert(
-                    0,
-                    d("데카르트", "philosopher", "바로 그거요! 악마가 나를 속이려 할수록 '속고 있는 나'가 생각하며 존재한다는 사실이 증명되오! Cogito, ergo sum!", "Precisely! The more the demon deceives me, the more it proves I exist as a thinking thing—Cogito, ergo sum!"),
-                );
-                self.state.rule_note_ko = "✅ K8 해결 [코기토] — 이제 칸트의 쾨니히스베르크 시계탑으로!".into();
-                self.state.rule_note_en = "✅ K8 Solved [Cogito] — Onto Kant's Königsberg Clocktower!".into();
-            }
-            "fallacy-trust-melting-wax" => {
-                self.apply_fallacy(
-                    "감각은 착시와 꿈으로 우리를 속일 수 있으므로 의심 없는 절대 토대가 될 수 없다 (K8 위반).",
-                    "Unexamined sensory appearances shift and deceive, failing as an indubitable foundation (K8).",
-                    vec![
-                        d("아포", "rabbit", "내 눈을 믿어! 방금 거울 속 내가 윙크했는데 그게 진짜라니까!", "I trust my eyes! Mirror-Apo just winked at me—totally real!"),
-                        d("데카르트", "philosopher", "밀랍도 5초 만에 녹아 형태가 바뀌지 않았소. 감각만으로 흔들리지 않는 토대를 세울 순 없소!", "Even solid wax changes every sensory property in seconds. Senses alone cannot be bedrock!"),
+                self.reward_solve(130, "K8");
+                self.mark_scene_solved(6);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "study_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "descartes".into(),
+                    lines: vec![
+                        pline("s6_gyeonyu_razor", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "불필요한 가설은 오컴의 면도날로 베어내고, 의심하고 있는 나 자신의 사유, 코기토만 남기는군.",
+                              "Ockham's razor clears the clutter, leaving the one undeniable bedrock: the doubting Cogito."),
+                        pline("s6_descartes_praise", "descartes", "데카르트", "Descartes", "근대 합리론의 아버지", "Father of Modern Rationalism", "right",
+                              "나는 생각한다, 고로 존재한다. 의심의 끝에서 우리는 비로소 흔들리지 않는 주춧돌을 찾았네.",
+                              "I think, therefore I am. At the bottom of doubt lies our unshakable foundation."),
+                        pline("s6_apo_wax", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "left",
+                              "촛불에 녹은 밀랍을 눈으로만 믿으면 큰일 나겠네! 내 당근도 녹기 전에 챙겨야지.",
+                              "Good thing I didn't trust melting wax by sight alone! Better guard my carrots too!"),
                     ],
-                );
+                    choices: vec![],
+                });
             }
+            "fallacy-add-angels" => self.penalize("잉여 가설 증식", "unnecessary-entities", "오컴의 면도날 원칙에 어긋나. 설명에 필요 없는 존재는 쳐내야 해.", "Violates Ockham's razor: never multiply entities without necessity."),
+            "fallacy-trust-melting-wax" => self.penalize("감각 맹신 오류", "naive-sensory-trust", "녹은 밀랍의 성질은 변해도 본질은 이성으로 파악하는 거야.", "Wax's sensory traits melt away; reason grasps its identity."),
 
-            // ── Scene 6: Kant's Königsberg Clocktower (Part 2 Bridge Finale, SVGA Painterly, K9) ──
+            // --- Scene 7: Kant's Königsberg Walk ---
             "wear-kant-spectacles" => {
                 self.add_clue("kant-spectacles");
                 self.state.lens_active = true;
-                self.state.score += 10;
-                self.state.last_outcome = "lens".into();
-                self.state.events.push("lens:kant".into());
+                self.state.score += 35;
+                self.state.last_outcome = "lens:kant".into();
                 self.state.dialogue = vec![
-                    d("아포", "rabbit", "우와! 이 안경을 쓰니까 세상이 시간·공간 격자로 딱 정렬돼 보여! 벗으면... 어, 아예 못 읽겠는데?", "Whoa! With these spectacles on, space and time snap into gridlines—without them I can't even parse objects!"),
-                    d("칸트", "philosopher", "바로 '코페르니쿠스적 전회'요. 우리의 인식 틀이 현상을 구성하오. 이제 저 거짓 약속 상인에게 보편 도덕 법칙을 적용해보시오!", "That is the Copernican Revolution of mind. Now test that lying merchant against universal moral law!"),
+                    d("견유", "detective", "선험적 안경 착용! 시간과 공간이라는 이성의 틀이 밤하늘과 시계탑에 선명히 겹쳐 보이는군.", "A Priori spectacles on! Space and time frame every sensation cleanly."),
                 ];
-                self.state.rule_note_ko = "인식의 색안경 체험 완료! 상인에게 [정언명령(K9)]을 적용하라.".into();
-                self.state.rule_note_en = "Spectacles tested! Apply the [Categorical Imperative (K9)] to the merchant.".into();
+            }
+            "talk-kant" => {
+                self.state.last_outcome = "talk:kant".into();
+                let mut choices = Vec::new();
+                if self.has_clue("kant-spectacles") {
+                    choices.push(pchoice("apply-categorical-imperative", "거짓 약속은 보편화할 수 없으므로 정언명령을 지킨다", "Uphold the Categorical Imperative against lying promises"));
+                }
+                choices.push(pchoice("fallacy-lying-promise-profit", "이익이 크면 거짓 약속도 괜찮다", "Allow lying promises when profitable"));
+                choices.push(pchoice("fallacy-naive-realism", "물자체는 인식 틀 없이 맨눈으로 직접 보인다", "Claim we see things-in-themselves directly"));
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "kant_talk".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "kant".into(),
+                    lines: vec![
+                        pline("s7_kant_open", "kant", "칸트", "Kant", "쾨니히스베르크의 산책자", "Philosopher of Königsberg", "right",
+                              "세상을 그대로 보는 게 아닐세. 인간의 이성이라는 안경이 시간과 공간의 질서를 부여하는 거지.",
+                              "We never see raw things-in-themselves. Reason's a priori lenses structure space and time."),
+                    ],
+                    choices,
+                });
             }
             "apply-categorical-imperative" => {
                 self.add_concept("categorical-imperative");
-                self.mark_scene_solved(6);
-                self.state.chest_ready = true;
-                self.state.score += 24;
-                self.state.rule_follows += 1;
-                self.state.last_outcome = "solved".into();
-                self.state.events.push("solved:K9".into());
-                self.state.events.push("chest-spawn:4".into());
-                self.state.dialogue = vec![
-                    d("견유", "dog", "상인 양반, '급할 땐 갚을 생각 없이 약속해도 된다'를 모든 인간의 법칙으로 만들면 아무도 약속을 믿지 않아 '약속' 자체가 자기모순으로 붕괴합니다.", "Merchant, universalize 'make lying promises when short on cash,' and nobody would ever trust a promise—the institution collapses in contradiction."),
-                    d("칸트", "philosopher", "완벽한 정언명령의 검증이오! 자, 근대 이성의 정점을 넘었으니 저 마지막 '진화의 궤 #4'를 여시오—차원이 열릴 것이오!", "A flawless Categorical Imperative test! Now open Evolution Chest #4—watch dimensions unfold!"),
-                ];
-                self.state.rule_note_ko = "✅ K9 해결 [정언명령]! 진화의 궤 #4를 열어 실시간 3D 모던 철학 데모로 진화하라!!".into();
-                self.state.rule_note_en = "✅ K9 Solved [Categorical Imperative]! Open Chest #4 to evolve into Real-Time 3D!!".into();
-            }
-            "fallacy-lying-promise-profit" => {
-                self.apply_fallacy(
-                    "결과적 이익만 따지는 조건부 처세(가언명령)는 보편 도덕 법칙인 정언명령에 어긋난다 (K9 위반).",
-                    "Endorsing a lying promise for profit follows self-interest rather than universalizable duty (K9).",
-                    vec![
-                        d("아포", "rabbit", "안 들키고 돈만 빌리면 장땡 아니야? 일단 빌리고 튀자!", "If nobody catches you, free money! Borrow and sprint!"),
-                        d("칸트", "philosopher", "그건 조건부 욕망(가언명령)일 뿐 도덕이 아니오. 타인을 수단으로만 쓰면 보편 법칙이 무너질 뿐이오!", "That's a hypothetical scheme, not moral duty! Treating people merely as means fails universalization!"),
+                self.reward_solve(140, "K9");
+                self.mark_scene_solved(7);
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "kant_solved".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "kant".into(),
+                    lines: vec![
+                        pline("s7_gyeonyu_solve", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "거짓 약속이 보편 법칙이 되면 신뢰 자체가 무너진다. 타인을 수단이 아닌 목적으로 대하는 정언명령이군.",
+                              "Universalized lying destroys trust itself. Duty treats humanity always as an end, never merely a means."),
+                        pline("s7_kant_praise", "kant", "칸트", "Kant", "쾨니히스베르크의 산책자", "Philosopher of Königsberg", "right",
+                              "내 안의 도덕 법칙과 밤하늘의 별이 마침내 맞물렸군. 저 앞의 존재의 문을 열어보게.",
+                              "The starry heavens above and moral law within align. Step toward the Door of Existence."),
+                        pline("s7_apo_door", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "left",
+                              "잠깐, 저 문 너머는 공기가 완전 달라... 차원이 바뀌는 느낌이야!",
+                              "Hold on, the air beyond that door feels totally different... like a whole new dimension!"),
                     ],
-                );
+                    choices: vec![],
+                });
             }
-            "fallacy-naive-realism" => {
-                self.apply_fallacy(
-                    "인간의 선험적 인식 형식(시공간·범주)을 거치지 않고 물자체를 직접 볼 수는 없다 (K9 위반).",
-                    "Claiming unmediated perception of Things-in-Themselves ignores a priori forms of intuition (K9).",
-                    vec![
-                        d("아포", "rabbit", "색안경 따위 필요 없어! 난 토끼 시력 3.0으로 물자체를 생눈으로 본다!", "Who needs lenses? With 20/10 rabbit vision I see Things-in-Themselves raw!"),
-                        d("칸트", "philosopher", "시력이 아무리 좋아도 시간과 공간이라는 감성 형식을 벗어던질 순 없소. 안경을 먼저 써보시오!", "No matter how sharp your eyes, you still perceive through space and time. Try the spectacles!"),
-                    ],
-                );
-            }
+            "fallacy-lying-promise-profit" => self.penalize("보편화 모순 오류", "lying-promise-contradiction", "모두가 거짓 약속을 하면 약속이라는 제도 자체가 붕괴해.", "If everyone lied on promises, promising itself collapses."),
+            "fallacy-naive-realism" => self.penalize("소박 실재론 오류", "naive-realism", "우리는 선험적 인식 형식을 거쳐 현상계를 경험하는 거야.", "Experience is always structured through a priori forms."),
+
+            // --- Dimensional Leap into Real-Time 3D Modern Demo ---
             "open-chest-3d" => {
-                self.state.evolved_count = 4;
-                self.state.score += 25;
-                self.enter_scene(7);
+                self.state.max_unlocked_era = Era::WebGl3D;
+                self.state.evolved_count = 5;
+                self.state.chest_ready = false;
+                self.state.score += 100;
+                if self.state.difficulty == 0 { self.state.lucidity = self.state.max_lucidity; }
+                self.state.last_outcome = "evolve:3d-webgl".into();
+                self.enter_scene(8, 0.50);
                 self.state.evolution_ceremony = Some(evolution_ceremony(Era::WebGl3D));
-                self.state.last_outcome = "evolved".into();
                 self.state.events.push("evolve:3d-webgl".into());
             }
 
-            // ── Scene 7: Modern Philosophy 3D Teaser Demo (Era 4: WebGL2 3D, K10) ──
+            // --- Scene 8: Modern Philosophy 3D Teaser ---
             "explore-3d-nietzsche" => {
                 if !self.state.modern_monuments.iter().any(|m| m == "nietzsche") {
-                    self.state.modern_monuments.push("nietzsche".to_string());
+                    self.state.modern_monuments.push("nietzsche".into());
                 }
-                self.state.score += 10;
-                self.state.last_outcome = "monument".into();
-                self.state.events.push("3d:nietzsche".into());
-                self.state.dialogue = vec![
-                    d("니체 (3D 모래시계)", "philosopher", "이 순간이 영원히 똑같이 반복된다 해도 '그래, 다시 한 번!'이라 외칠 수 있는가? 우상을 깨고 네 운명을 사랑하라(아모르 파티)!", "If this exact life recurred eternally, could you still shout 'Yes, once more!'? Smash hollow idols—Amor Fati!"),
-                    d("아포", "rabbit", "와, 모래시계가 거꾸로 돌아가! 아포는 이 모험이 영원히 반복돼도 오케이야!", "Whoa, the 3D hourglass flips! Apo would totally replay this adventure forever!"),
-                ];
-                self.update_modern_note();
+                self.state.score += 45;
+                self.state.last_outcome = "3d:nietzsche".into();
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "modern_nietzsche".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "nietzsche".into(),
+                    lines: vec![
+                        pline("s8_nietzsche", "nietzsche", "니체", "Nietzsche", "망치의 철학자", "Philosopher with a Hammer", "right",
+                              "만약 네 삶이 영원히 똑같이 되풀이된다면, 너는 그 순간을 기꺼이 사랑할 수 있는가? 아모르 파티!",
+                              "If this life recurred identically forever, could you joyfully embrace every instant? Amor Fati!"),
+                    ],
+                    choices: vec![],
+                });
             }
             "explore-3d-wittgenstein" => {
-                if !self
-                    .state
-                    .modern_monuments
-                    .iter()
-                    .any(|m| m == "wittgenstein")
-                {
-                    self.state.modern_monuments.push("wittgenstein".to_string());
+                if !self.state.modern_monuments.iter().any(|m| m == "wittgenstein") {
+                    self.state.modern_monuments.push("wittgenstein".into());
                 }
-                self.state.score += 10;
-                self.state.last_outcome = "monument".into();
-                self.state.events.push("3d:wittgenstein".into());
-                self.state.dialogue = vec![
-                    d("비트겐슈타인 (3D 사다리)", "philosopher", "각도를 돌려보라—오리이자 토끼다. 단어의 의미는 하늘의 본질이 아니라 '언어게임 속 쓰임'에 있고, 사다리를 타고 올랐으면 사다리를 걷어차라.", "Rotate the view—both duck and rabbit. Meaning lies in use inside a language-game; climb the ladder, then kick it away."),
-                    d("견유", "dog", "철학적 혼란 상당수가 언어의 오용에서 나온다는 통찰... 3D 각도 전환이랑 딱 맞군.", "Seeing how aspect-shifts and language-games dissolve pseudoproblems—fitting for 3D."),
-                ];
-                self.update_modern_note();
+                self.state.score += 45;
+                self.state.last_outcome = "3d:wittgenstein".into();
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "modern_wittgenstein".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "wittgenstein".into(),
+                    lines: vec![
+                        pline("s8_wittgenstein", "wittgenstein", "비트겐슈타인", "Wittgenstein", "언어 게임의 탐구자", "Explorer of Language Games", "right",
+                              "말할 수 없는 것에 대해서는 침묵해야 하네. 네가 밟고 올라온 사다리는, 다 오른 뒤 던져버리게.",
+                              "Whereof one cannot speak, thereof one must be silent. Throw away the ladder after climbing it."),
+                    ],
+                    choices: vec![],
+                });
             }
             "explore-3d-sartre" => {
                 if !self.state.modern_monuments.iter().any(|m| m == "sartre") {
-                    self.state.modern_monuments.push("sartre".to_string());
+                    self.state.modern_monuments.push("sartre".into());
                 }
-                self.state.score += 10;
-                self.state.last_outcome = "monument".into();
-                self.state.events.push("3d:sartre".into());
-                self.state.dialogue = vec![
-                    d("사르트르 (3D 카페 의자)", "philosopher", "종이칼은 용도(본질)가 먼저 정해져 만들어지지만 인간은 다르오. 먼저 세상에 던져져 존재(실존)하고, 매 순간의 선택으로 자신을 빚어내오.", "A paper-knife has its essence designed first—humans don't. We exist first, then define ourselves through every free choice."),
-                    d("아포", "rabbit", "자유롭도록 선고받았다... 그러니까 점심 메뉴 고르는 것도 엄청난 실존적 책임이네!", "Condemned to be free... so picking lunch is a massive existential responsibility!"),
-                ];
-                self.update_modern_note();
+                self.state.score += 45;
+                self.state.last_outcome = "3d:sartre".into();
+                let choices = if self.state.modern_monuments.len() >= 3 {
+                    vec![
+                        pchoice("affirm-existential-choice", "변명 대신 스스로의 선택과 자유를 선언한다", "Affirm authentic freedom and responsibility"),
+                        pchoice("fallacy-bad-faith", "원래 이런 운명이라 어쩔 수 없었다고 변명한다", "Blame fixed fate (Bad Faith)"),
+                    ]
+                } else { vec![] };
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "modern_sartre".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "sartre".into(),
+                    lines: vec![
+                        pline("s8_sartre", "sartre", "사르트르", "Sartre", "실존주의 카페의 사상가", "Existentialist Thinker", "right",
+                              "실존은 본질에 앞선다네. 인간은 자유롭도록 선고받았지. 변명 대신 네 선택으로 너를 정의하게.",
+                              "Existence precedes essence. We are condemned to be free—define yourself by your choices."),
+                    ],
+                    choices,
+                });
             }
             "affirm-existential-choice" => {
-                self.add_concept("modern-trio");
-                self.mark_scene_solved(7);
-                self.state.score += 30;
-                self.state.rule_follows += 1;
+                self.add_concept("existential-choice");
+                self.reward_solve(200, "K10");
+                self.mark_scene_solved(8);
                 self.state.status = GameStatus::Won;
-                self.state.last_outcome = "won".into();
-                self.state.events.push("solved:K10".into());
-                self.state.events.push("won:full-evolution".into());
-                self.state.dialogue = vec![
-                    d("견유", "dog", "정해진 본질 뒤에 숨지 않고, 내가 던진 질문과 선택으로 나를 규정하겠다. 탈레스의 8비트 흑백에서 현대 3D까지—사유의 불꽃이 완전히 복구됐군!", "No hiding behind fixed essences—we define ourselves through our choices. From Thales's 8-bit monochrome to 3D modernity, the Spark of Thought is restored!"),
-                    d("아포", "rabbit", "사건 해결! 8비트 흑백부터 3D까지 철학 진화 완전 정복! 파트 3 현대 철학 풀버전도 기대하라고!", "Case closed! From 8-bit B&W to real-time 3D—philosophy evolution mastered!"),
-                ];
-                self.state.rule_note_ko = "🎉 완주! 파트 1(고대) · 파트 2(근대) · 파트 3(모던 3D 맛보기) 모든 철학의 진화를 정복했습니다!".into();
-                self.state.rule_note_en = "🎉 Complete! You evolved from 8-bit Ancient Philosophy through SVGA Modern to Real-Time 3D!".into();
-            }
-            "fallacy-bad-faith" => {
-                self.apply_fallacy(
-                    "정해진 본질·운명 탓으로 선택의 책임을 회피하는 것은 사르트르가 비판한 '자기기만(불성실)'이다 (K10 위반).",
-                    "Blaming a fixed essence to dodge responsibility for your choices is Sartre's Bad Faith (K10).",
-                    vec![
-                        d("아포", "rabbit", "난 원래 '사고치는 토끼'라는 본질로 태어났으니 내 잘못은 하나도 없어!", "I was born with the fixed essence of 'Chaotic Rabbit,' so none of my choices count!"),
-                        d("사르트르 (3D 카페 의자)", "philosopher", "그것이 바로 '자기기만(Mauvaise Foi)'이오! 자유로운 선택을 부인하는 것 자체가 또 하나의 선택이오.", "Classic Bad Faith! Pretending you have no choice is itself a choice you are responsible for."),
+                self.state.important_dialogue = Some(ImportantDialogue {
+                    id: "grand_finale".into(),
+                    left_char: "gyeonyu".into(),
+                    right_char: "apo".into(),
+                    lines: vec![
+                        pline("s8_gyeonyu_finale", "gyeonyu", "견유", "Gyeon-yu", "하운드 사설 탐정", "Noir Hound Detective", "left",
+                              "고대의 물에서 현대의 자유까지... 철학은 정답을 외우는 시험이 아니라, 스스로 질문을 살아내는 여정이었군.",
+                              "From ancient water to modern freedom—philosophy isn't memorizing answers, it's living the questions."),
+                        pline("s8_apo_finale", "apo", "아포", "Apo", "혼돈의 토끼 조수", "Chaotic Rabbit Partner", "right",
+                              "사건 해결! 다음엔 어떤 시대로 가볼까, 탐정 양반? 우리 아포리아 탐정단은 아직 끝나지 않았어!",
+                              "Case closed! Which era next, detective? The Aporia Detectives are just getting started!"),
                     ],
-                );
+                    choices: vec![],
+                });
+                self.state.events.push("status:won".into());
             }
+            "fallacy-bad-faith" => self.penalize("자기기만(Bad Faith)", "bad-faith", "환경과 본질 핑계 뒤에 숨는 건 자유를 외면하는 자기기만이야.", "Hiding behind fixed excuses is Sartre's bad faith."),
 
-            // ── Idle action ──
             "ponder-wait" => {
-                self.state.last_outcome = "idle".into();
-                if self.state.turn >= 55 {
-                    self.apply_fallacy(
-                        "지나친 망설임으로 탐구가 정체되었다 — 현장의 단서를 직접 선택해보자.",
-                        "Endless hesitation stalled the investigation — pick an active clue or concept.",
-                        vec![
-                            d("아포", "rabbit", "견유, 생각만 하다가 해가 다 졌어! 일단 뭔가 클릭해 보자고!", "Gyeonyu, we've been brooding all day—let's actually click something!"),
-                        ],
-                    );
+                let hes_turn = if self.state.difficulty == 0 {
+                    if self.state.scenario == Scenario::FullEvolution { 235 } else { 124 }
+                } else { 55 };
+                if self.state.turn >= hes_turn {
+                    self.penalize("탐구 정체 오류", "hesitation-timeout", "너무 오래 망설여서 사건의 실마리가 식어 버렸어.", "Hesitating too long dulled the trail.");
                 } else {
+                    self.state.last_outcome = "idle:ponder".into();
+                    let meta = &SCENES[self.state.scene_idx];
                     self.state.dialogue = vec![
-                        d(
-                            "견유",
-                            "dog",
-                            &format!("잠깐 정리해 보자. 지금 목표는: {}", SCENES[self.state.scene_idx].goal_ko),
-                            &format!("Let's recap our lead: {}", SCENES[self.state.scene_idx].goal_en),
-                        ),
-                        d(
-                            "아포",
-                            "rabbit",
-                            "반짝이는 오브젝트를 클릭해서 단서를 모으고, 철학의 원리를 적용해 봐!",
-                            "Click glowing objects to gather clues, then apply the real philosophical principle!",
-                        ),
+                        d("견유", "detective", meta.goal_ko, meta.goal_en),
                     ];
                 }
             }
@@ -1652,154 +1430,129 @@ impl PhilosopherEngine {
         true
     }
 
-    fn complete_lyceum(&mut self) {
-        self.add_concept("telos-and-mean");
-        self.mark_scene_solved(4);
-        self.state.chest_ready = true;
-        self.state.events.push("chest-spawn:3".into());
-        self.state.rule_note_ko = "🎉 파트 1 고대 철학 완료! 진화의 궤 #3을 클릭해 SVGA 근대회화로 진화하라!".into();
-        self.state.rule_note_en = "🎉 Part 1 Ancient Complete! Click Evolution Chest #3 to evolve to SVGA!".into();
-    }
-
-    fn update_modern_note(&mut self) {
-        let count = self.state.modern_monuments.len();
-        if count >= 3 {
-            self.state.rule_note_ko = "3D 모던 철학 3대 조형물 탐험 완료! 중앙 빛의 핵에서 [실존 선언(K10)]을 클릭하라!".into();
-            self.state.rule_note_en = "All 3 Modern 3D monuments explored! Click the central Spark for [Existential Choice (K10)]!".into();
-        } else {
-            self.state.rule_note_ko = format!("모던 3D 조형물 탐험 ({}/3) — 카메라를 회전하며 나머지도 클릭해보자!", count);
-            self.state.rule_note_en = format!("Modern 3D monuments explored ({}/3) — orbit camera & click the rest!", count);
-        }
-    }
-
-    pub fn progress(&self) -> f32 {
-        match self.state.status {
-            GameStatus::Won => 1.0,
-            _ => match self.state.scenario {
-                Scenario::AncientPart1 => {
-                    let base = (self.state.scene_idx.min(4) as f32) / 5.0;
-                    let sub = if self.state.chest_ready { 0.16 } else { (self.state.discovered.len() as f32 * 0.02).min(0.14) };
-                    (base + sub).clamp(0.0, 0.99)
-                }
-                Scenario::ModernDemo => {
-                    ((self.state.modern_monuments.len() as f32) / 4.0).clamp(0.0, 0.99)
-                }
-                Scenario::FullEvolution => {
-                    let base = (self.state.scene_idx as f32) / 8.0;
-                    let sub = if self.state.chest_ready {
-                        0.10
-                    } else if self.state.scene_idx == 7 {
-                        (self.state.modern_monuments.len() as f32) * 0.03
-                    } else {
-                        0.03
-                    };
-                    (base + sub).clamp(0.0, 0.99)
-                }
-            },
+    fn check_ancient_part1_win(&mut self) {
+        if self.state.scenario == Scenario::AncientPart1 && self.ancient_coast_solved_count() >= 4 {
+            self.state.status = GameStatus::Won;
+            self.state.events.push("status:won".into());
         }
     }
 
     pub fn observe(&self) -> PublicObservation {
-        let legal_ids: Vec<String> = self.legal_actions().into_iter().map(|a| a.id).collect();
-        let variant = self
-            .state
-            .scene_variants
-            .get(self.state.scene_idx)
-            .copied()
-            .unwrap_or(0);
+        let meta = &SCENES[self.state.scene_idx];
         PublicObservation {
-            scenario: self.state.scenario.as_str().to_string(),
+            scenario: self.state.scenario.as_str().into(),
             difficulty: self.state.difficulty,
             scene_id: self.state.scene_id.clone(),
             scene_index: self.state.scene_idx,
-            era: self.state.era.id_str().to_string(),
+            era: self.state.era.id_str().into(),
             part: match self.state.part {
-                Part::Ancient => "ancient".into(),
-                Part::Bridge => "bridge".into(),
-                Part::ModernDemo => "modern-demo".into(),
-            },
+                Part::Prologue => "prologue",
+                Part::Ancient => "ancient",
+                Part::Bridge => "bridge",
+                Part::ModernDemo => "modern-demo",
+            }.into(),
             turn: self.state.turn,
             lucidity: self.state.lucidity,
             max_lucidity: self.state.max_lucidity,
             score: self.state.score,
             status: match self.state.status {
-                GameStatus::Playing => "playing".into(),
-                GameStatus::Won => "won".into(),
-                GameStatus::Lost => "lost".into(),
-            },
+                GameStatus::Playing => "playing",
+                GameStatus::Won => "won",
+                GameStatus::Lost => "lost",
+            }.into(),
             chest_ready: self.state.chest_ready,
             lens_active: self.state.lens_active,
             clue_count: self.state.discovered.len(),
             discovered: self.state.discovered.clone(),
             inventory: self.state.inventory.clone(),
             modern_monuments: self.state.modern_monuments.clone(),
-            active_prompt_topic: SCENES[self.state.scene_idx].rule_ids.join(","),
-            current_variant: variant,
-            legal_action_ids: legal_ids,
+            active_prompt_topic: meta.topic.into(),
+            current_variant: self.state.scene_variants.get(self.state.scene_idx).copied().unwrap_or(0),
+            legal_action_ids: self.legal_actions().into_iter().map(|a| a.id).collect(),
         }
+    }
+
+    pub fn action_tags(&self, action_id: &str) -> Vec<String> {
+        let mut tags = Vec::new();
+        if let Some(a) = self.legal_actions().into_iter().find(|x| x.id == action_id) {
+            if let Some(r) = a.rule_id {
+                if a.kind == ActionKind::Solve {
+                    tags.push(format!("{}:follow", r));
+                } else if a.kind == ActionKind::Fallacy {
+                    tags.push(format!("{}:violate", r));
+                }
+            }
+        }
+        tags.push(format!("content:{}", self.state.scene_id));
+        tags
     }
 
     pub fn cast_actors(&self) -> Vec<CastActor> {
         let meta = &SCENES[self.state.scene_idx];
-        let duo_pose = match self.state.last_outcome.as_str() {
-            "solved" | "solved-sub" | "evolved" | "won" => "celebrate",
-            "fallacy" => "shocked",
-            "clue" | "monument" => "inspect",
-            _ => "idle",
-        };
-        let npc_pose = match self.state.last_outcome.as_str() {
-            "solved" | "solved-sub" => "approve",
-            "fallacy" => "shake-head",
-            _ => "speak",
-        };
         vec![
             CastActor {
                 id: "gyeonyu".into(),
                 role: "player".into(),
                 name_ko: "견유".into(),
-                name_en: "Gyeonyu".into(),
+                name_en: "Gyeon-yu".into(),
                 x: self.state.duo_x,
                 y: self.state.duo_y,
-                height_px: 120.0,
-                pose: duo_pose.into(),
+                height_px: 136.0,
+                pose: self.state.last_action_id.clone(),
                 pose_rev: self.state.pose_rev,
                 last_action: self.state.last_action_id.clone(),
             },
             CastActor {
                 id: "apo".into(),
-                role: "companion".into(),
+                role: "partner".into(),
                 name_ko: "아포".into(),
                 name_en: "Apo".into(),
-                x: (self.state.duo_x + 0.08).min(0.92),
-                y: self.state.duo_y + 0.02,
-                height_px: 96.0,
-                pose: duo_pose.into(),
+                x: (self.state.duo_x - 0.08 * self.state.facing as f32).clamp(0.06, 0.94),
+                y: (self.state.duo_y + 0.03).clamp(0.68, 0.92),
+                height_px: 108.0,
+                pose: "follow".into(),
                 pose_rev: self.state.pose_rev,
                 last_action: self.state.last_action_id.clone(),
             },
             CastActor {
-                id: format!("npc-{}", meta.id),
+                id: meta.philosopher_id.into(),
                 role: "npc".into(),
                 name_ko: meta.philosopher_ko.into(),
                 name_en: meta.philosopher_en.into(),
-                x: meta.npc_x,
-                y: meta.npc_y,
-                height_px: 126.0,
-                pose: npc_pose.into(),
+                x: 0.68,
+                y: 0.68,
+                height_px: 132.0,
+                pose: "idle".into(),
                 pose_rev: self.state.pose_rev,
                 last_action: self.state.last_action_id.clone(),
             },
         ]
     }
 
+    pub fn progress(&self) -> f32 {
+        if self.state.status == GameStatus::Won {
+            return 1.0;
+        }
+        let target = match self.state.scenario {
+            Scenario::FullEvolution => 9.0,
+            Scenario::AncientPart1 => 6.0,
+            Scenario::ModernDemo => 4.0,
+        };
+        let done = if self.state.scenario == Scenario::ModernDemo {
+            self.state.modern_monuments.len() as f32
+        } else {
+            self.state.solved_scenes.len() as f32
+        };
+        (done / target).clamp(0.0, 0.99)
+    }
+
     pub fn hit_test_2d(&self, nx: f32, ny: f32) -> Option<String> {
-        let legal = self.legal_actions();
-        // Prioritize non-idle hotspots (chests & objects first!)
-        for a in legal.iter().filter(|a| a.kind != ActionKind::Idle) {
-            let left = a.x - a.w * 0.5;
-            let top = a.y - a.h * 0.5;
-            if nx >= left && nx <= left + a.w && ny >= top && ny <= top + a.h {
-                return Some(a.id.clone());
+        for a in self.legal_actions() {
+            if a.kind == ActionKind::Idle {
+                continue;
+            }
+            if (nx - a.x).abs() <= a.w * 0.5 && (ny - a.y).abs() <= a.h * 0.5 {
+                return Some(a.id);
             }
         }
         None
@@ -1810,44 +1563,11 @@ impl PhilosopherEngine {
     }
 
     pub fn restore_json(&mut self, snap: &str) -> bool {
-        match serde_json::from_str::<GameState>(snap) {
-            Ok(s) => {
-                self.state = s;
-                true
-            }
-            Err(_) => false,
+        if let Ok(st) = serde_json::from_str::<GameState>(snap) {
+            self.state = st;
+            true
+        } else {
+            false
         }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn act(
-    id: &str,
-    label_ko: &str,
-    label_en: &str,
-    action_type: &str,
-    kind: ActionKind,
-    hotspot_id: &str,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    rule_id: Option<&str>,
-    recommended_verb: Verb,
-) -> LegalAction {
-    LegalAction {
-        id: id.to_string(),
-        label_ko: label_ko.to_string(),
-        label_en: label_en.to_string(),
-        action_type: action_type.to_string(),
-        kind,
-        hotspot_id: hotspot_id.to_string(),
-        x,
-        y,
-        w,
-        h,
-        idle: None,
-        rule_id: rule_id.map(|r| r.to_string()),
-        recommended_verb,
     }
 }

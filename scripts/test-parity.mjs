@@ -32,8 +32,8 @@ for (const seed of [1, 42, 1001, 400001, 700001]) {
   }
   assert.equal(k.api.status(), 'won', `informed agent failed on seed ${seed}`);
   assert.equal(k.api.state().rule_violations, 0);
-  assert.equal(k.api.state().evolved_count, 4);
-  assert.deepEqual([...seenEras], ['8bit-bw', '8bit-color', '16bit-scumm', 'svga-painterly', '3d-webgl']);
+  assert.equal(k.api.state().evolved_count, 5);
+  assert.deepEqual([...seenEras], ['2bit-mono', '8bit-bw', '8bit-color', '16bit-scumm', 'svga-painterly', '3d-webgl']);
 }
 
 // 2. Test random agent loses significantly (learning / rule-fidelity gap!)

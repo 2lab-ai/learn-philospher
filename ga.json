@@ -1,16 +1,16 @@
 {
   "id": "learn-philospher",
   "title": "아포리아 탐정단: 철학의 진화",
-  "subtitle": "8비트 흑백 고대 철학에서 3D 모던 철학까지 — 포인트 앤 클릭 철학 어드벤처",
+  "subtitle": "2비트 흑백 사무소에서 고대 철학, 실시간 3D 모던 철학까지 — 포인트 앤 클릭 철학 어드벤처",
   "genre": {
     "ko": "진화형 포인트 앤 클릭 철학 어드벤처",
     "en": "Evolutionary Point-and-Click Philosophy Adventure"
   },
   "domain": "History of Western Philosophy (Ancient to Modern)",
-  "knowledgeGoal": "Apply foundational philosophical principles (arche, flux vs being, Socratic elenchus, Plato's Forms, Aristotelian telos and golden mean, Ockham's razor, Cartesian cogito, Kantian categorical imperative, and modern existential choice) to solve point-and-click mysteries while avoiding classic fallacies.",
+  "knowledgeGoal": "Explore an interconnected world from a 2-bit noir office through Ancient Greece, Early Modernity, and a real-time 3D Modern Philosophy cafe, solving philosophical mysteries through active dialogue and reasoning.",
   "entry": "game/index.html",
-  "version": "0.1.0",
-  "minutes": 8,
+  "version": "0.2.0",
+  "minutes": 10,
   "claims": {
     "knowledge": true,
     "agents": true
@@ -22,8 +22,8 @@
     "setting": "evolving-philosophy-dioramas",
     "era": "ancient-to-modern",
     "coreVerb": "point-click-dialectic",
-    "layout": "side-view-adventure-to-3d",
-    "paletteFamily": "dmg-mono-to-webgl-neon"
+    "layout": "fullscreen-side-scroll-to-3d",
+    "paletteFamily": "2bit-mono-to-webgl-3d"
   },
   "style": {
     "source": "project",
@@ -39,19 +39,19 @@
   "look": {
     "dimension": "2.5d",
     "style": "pixel",
-    "stylisation": "Rust-WASM procedural renderer that evolves live across five visual eras: 8-bit 4-shade monochrome LCD, 8-bit 16-color pixel art, 16-bit VGA point-and-click adventure, SVGA painterly lighting, and real-time WebGL2 3D.",
+    "stylisation": "Blender-crafted architectural dioramas and articulated 3D GLB characters shaded live in Rust-WASM across six evolutionary eras: 2-bit 320x200 monochrome, 8-bit DMG mono, 8-bit color, 16-bit VGA, painterly SVGA, and walkable real-time 3D WebGL.",
     "palette": [
-      "#121a16",
-      "#8ca092",
-      "#d8e8d4",
-      "#2044a8",
-      "#e85a3a",
-      "#f2c14e",
-      "#2a1e2e",
-      "#5cd8ff"
+      "#090b0d",
+      "#9aa2aa",
+      "#eef3f7",
+      "#3a5644",
+      "#d6e8c6",
+      "#1c4888",
+      "#e86c30",
+      "#f8de70"
     ],
-    "camera": "Classic LucasArts side-view rooms evolving into a rotatable 3D perspective orbit camera in the Modern Philosophy teaser.",
-    "conceit": "A cynical hound detective and a chaotic white rabbit recover stolen philosophical principles, upgrading the world's rendering era from 8-bit monochrome to 3D with every Evolution Chest."
+    "camera": "Full-screen Sam & Max scrollable rooms evolving into a walkable 3D WebGL cafe with top-70% 3D Blender portrait dialogues.",
+    "conceit": "After swallowing a mysterious Logos Pill in their 2-bit monochrome office, detective Gyeon-yu and rabbit partner Apo walk freely across interconnected philosophical eras."
   },
   "viewport": {
     "width": 1280,
@@ -76,25 +76,25 @@
     "depth": "spatial"
   },
   "playtest": {
-    "maxSteps": 160
+    "maxSteps": 260
   },
   "onboarding": {
-    "firstAction": "inspect-sea"
+    "firstAction": "take-logos-pill"
   },
   "firstlook": {
     "ko": {
-      "about": ["철학을 포인트 앤 클릭 어드벤처로 배우는 게임", "8비트 흑백에서 3D로 진화하는 철학 탐정 게임"],
-      "goal": ["철학 난제를 풀고 진화의 궤를 열어 고대부터 현대 철학까지 진화한다"],
-      "firstAction": ["부두 바다 살피기", "수사 시작"],
-      "confirmed": ["단서 확보", "바닷물"],
-      "nextAction": ["끓는 솥 증기 살피기", "선원의 얼음 살피기"]
+      "about": ["2비트 흑백 사무소에서 시작하는 포인트 앤 클릭 철학 탐정 어드벤처"],
+      "goal": ["책상 위 로고스 환약을 먹고 철학의 시대를 자유롭게 탐험한다"],
+      "firstAction": ["새 수사 시작", "로고스 환약"],
+      "confirmed": ["밀레토스 항구", "단서"],
+      "nextAction": ["바다", "증기", "얼음"]
     },
     "en": {
-      "about": ["point and click philosophy adventure", "evolving from 8-bit monochrome to 3D"],
-      "goal": ["solve philosophical mysteries and evolve from ancient to modern philosophy"],
-      "firstAction": ["inspect harbor sea", "start investigation"],
-      "confirmed": ["clue collected", "harbor sea"],
-      "nextAction": ["inspect boiling steam", "inspect sailor's ice"]
+      "about": ["point and click philosophy detective adventure starting in 2-bit monochrome"],
+      "goal": ["take the Logos Pill and freely explore interconnected philosophical eras"],
+      "firstAction": ["start investigation", "Logos Pill"],
+      "confirmed": ["Miletus Harbor", "clue"],
+      "nextAction": ["sea", "steam", "ice"]
     }
   },
   "i18n": {
@@ -109,25 +109,23 @@
     "version": 2,
     "cases": [
       {
-        "id": "miletus-inspect-and-evolve",
+        "id": "office-pill-to-miletus",
         "seed": 42,
         "events": [
-          { "kind": "click", "target": "#start-full" },
-          { "kind": "click", "target": "[data-ga-action='inspect-sea']" },
-          { "kind": "click", "target": "[data-ga-action='inspect-steam']" },
-          { "kind": "click", "target": "[data-ga-action='inspect-ice']" },
-          { "kind": "click", "target": "[data-ga-action='propose-arche-water']" }
+          { "kind": "click", "target": "#btn-new-game" },
+          { "kind": "click", "target": "[data-ga-action='take-logos-pill']" }
         ],
         "expect": {
           "source": "state",
-          "path": ["chest_ready"],
-          "equals": true
+          "path": ["scene_id"],
+          "equals": "miletus-harbor"
         }
       }
     ]
   },
   "coverage": {
     "content": [
+      "office-prologue",
       "miletus-harbor",
       "ephesus-elea",
       "athens-agora",
@@ -150,6 +148,7 @@
         "difficulty": { "type": "integer", "minimum": 0, "maximum": 2 },
         "scene_id": {
           "enum": [
+            "office-prologue",
             "miletus-harbor",
             "ephesus-elea",
             "athens-agora",
@@ -160,12 +159,12 @@
             "modern-cafe-3d"
           ]
         },
-        "scene_index": { "type": "integer", "minimum": 0, "maximum": 7 },
-        "era": { "enum": ["8bit-bw", "8bit-color", "16bit-scumm", "svga-painterly", "3d-webgl"] },
-        "part": { "enum": ["ancient", "bridge", "modern-demo"] },
+        "scene_index": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "era": { "enum": ["2bit-mono", "8bit-bw", "8bit-color", "16bit-scumm", "svga-painterly", "3d-webgl"] },
+        "part": { "enum": ["prologue", "ancient", "bridge", "modern-demo"] },
         "turn": { "type": "integer", "minimum": 0 },
-        "lucidity": { "type": "integer", "minimum": 0, "maximum": 9 },
-        "max_lucidity": { "type": "integer", "minimum": 1, "maximum": 9 },
+        "lucidity": { "type": "integer", "minimum": 0, "maximum": 12 },
+        "max_lucidity": { "type": "integer", "minimum": 1, "maximum": 12 },
         "score": { "type": "integer", "minimum": 0 },
         "status": { "enum": ["playing", "won", "lost"] },
         "chest_ready": { "type": "boolean" },
@@ -180,6 +179,18 @@
       }
     },
     "actionSpace": {
+      "inspect-office-window": {},
+      "inspect-office-board": {},
+      "talk-office-apo": {},
+      "take-logos-pill": {},
+      "move-to-miletus": {},
+      "move-to-ephesus": {},
+      "move-to-agora": {},
+      "move-to-cave": {},
+      "move-to-lyceum": {},
+      "move-to-study": {},
+      "move-to-kant": {},
+      "move-to-modern": {},
       "inspect-sea": {},
       "inspect-steam": {},
       "inspect-ice": {},
@@ -190,6 +201,7 @@
       "open-chest-color": {},
       "inspect-heraclitus-river": {},
       "inspect-parmenides-sphere": {},
+      "talk-ferryman": {},
       "resolve-ferryman-dialectic": {},
       "fallacy-deny-motion": {},
       "fallacy-chaos-flux": {},
@@ -201,9 +213,11 @@
       "shout-over-sophist": {},
       "turn-prisoner-head": {},
       "inspect-cave-fire": {},
+      "talk-plato": {},
       "ascend-to-sun-idea": {},
       "worship-wall-shadows": {},
       "claim-fire-is-sun": {},
+      "talk-aristotle": {},
       "identify-final-cause": {},
       "fallacy-only-marble": {},
       "balance-golden-mean": {},
@@ -213,9 +227,11 @@
       "apply-ockham-razor": {},
       "fallacy-add-angels": {},
       "toggle-doubt-lens": {},
+      "talk-descartes": {},
       "assert-cogito": {},
       "fallacy-trust-melting-wax": {},
       "wear-kant-spectacles": {},
+      "talk-kant": {},
       "apply-categorical-imperative": {},
       "fallacy-lying-promise-profit": {},
       "fallacy-naive-realism": {},
@@ -240,7 +256,7 @@
     "capabilities": [
       {
         "id": "dialectical-point-and-click-reasoning",
-        "description": "Gather empirical clues across eras, distinguish philosophical principles from fallacies, and unlock graphical eras from 8-bit monochrome to 3D.",
+        "description": "Walk freely across interconnected philosophical eras from 2-bit monochrome to walkable 3D, solving mysteries without spoilers.",
         "eval": {
           "split": "heldout",
           "difficulties": [0, 1, 2],
@@ -253,16 +269,16 @@
   "anim": {
     "cases": [
       {
-        "id": "miletus-inspect-sea",
+        "id": "office-take-pill",
         "seed": 42,
         "prefix": [],
-        "action": "inspect-sea"
+        "action": "take-logos-pill"
       },
       {
-        "id": "miletus-fallacy-poseidon",
+        "id": "miletus-inspect-sea",
         "seed": 42,
-        "prefix": [],
-        "action": "claim-poseidon-myth"
+        "prefix": ["take-logos-pill"],
+        "action": "inspect-sea"
       }
     ]
   }

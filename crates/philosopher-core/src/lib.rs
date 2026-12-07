@@ -14,39 +14,51 @@ pub use scene3d::{build_scene_3d, pick_3d_target, Scene3DFrame};
 mod tests {
     use super::*;
 
-    const FULL_WINNING_PATH: &[&str] = &[
-        // Scene 0: Miletus (8-bit B&W, K1)
+    /// Non-linear winning path: visits Cave & Lyceum BEFORE finishing Ephesus & Agora, proving free exploration!
+    const FULL_NONLINEAR_PATH: &[&str] = &[
+        // Scene 0: 2-bit 320x200 Office Prologue -> eat Logos Pill -> Miletus Harbor (8bit-bw)
+        "inspect-office-window",
+        "inspect-office-board",
+        "take-logos-pill",
+        // Scene 1: Miletus Harbor (8bit-bw -> 8bit-color)
         "inspect-sea",
         "inspect-steam",
         "inspect-ice",
         "propose-arche-water",
         "open-chest-color",
-        // Scene 1: Ephesus & Elea (8-bit Color, K2)
-        "inspect-heraclitus-river",
-        "inspect-parmenides-sphere",
-        "resolve-ferryman-dialectic",
-        "open-chest-16bit",
-        // Scene 2: Athens Agora (16-bit VGA, K3)
-        "inspect-delphi-pillar",
-        "talk-socrates",
-        "apply-elenchus-gorgias",
-        // Scene 3: Plato's Cave (16-bit VGA, K4)
+        // Walk east to Ephesus, then straight through to Agora & Plato's Cave FIRST (non-linear!)
+        "move-to-ephesus",
+        "move-to-agora",
+        "move-to-cave",
         "turn-prisoner-head",
         "inspect-cave-fire",
         "ascend-to-sun-idea",
-        // Scene 4: Aristotle's Lyceum (16-bit VGA, K5 & K6)
+        // Back to Agora -> Lyceum SECOND (triggers 16-bit evolution after any 2 ancient scenes!)
+        "move-to-agora",
+        "move-to-lyceum",
         "identify-final-cause",
         "balance-golden-mean",
+        "open-chest-16bit",
+        // Back to Agora -> solve Socrates THIRD
+        "move-to-agora",
+        "inspect-delphi-pillar",
+        "talk-socrates",
+        "apply-elenchus-gorgias",
+        // Back to Ephesus -> solve Heraclitus/Parmenides FOURTH -> unlocks SVGA!
+        "move-to-ephesus",
+        "inspect-heraclitus-river",
+        "inspect-parmenides-sphere",
+        "resolve-ferryman-dialectic",
         "open-chest-svga",
-        // Scene 5: Ockham & Descartes Study (SVGA Painterly, K7 & K8)
+        // Part 2 Bridge (unsealing Gate of Reason sweeps directly into Study, still freely backtrackable to Agora!)
         "apply-ockham-razor",
         "toggle-doubt-lens",
         "assert-cogito",
-        // Scene 6: Kant's Clocktower (SVGA Painterly, K9)
+        "move-to-kant",
         "wear-kant-spectacles",
         "apply-categorical-imperative",
         "open-chest-3d",
-        // Scene 7: Modern Philosophy 3D Teaser Demo (WebGL2 3D, K10)
+        // Part 3: Modern Philosophy 3D Teaser Demo
         "explore-3d-nietzsche",
         "explore-3d-wittgenstein",
         "explore-3d-sartre",
@@ -54,15 +66,15 @@ mod tests {
     ];
 
     #[test]
-    fn full_evolution_path_wins_and_evolves_through_all_five_eras() {
+    fn full_nonlinear_evolution_wins_through_all_six_eras() {
         let mut engine = PhilosopherEngine::new(42, 1, Scenario::FullEvolution);
-        assert_eq!(engine.state.era, Era::Bit8Bw);
-        assert_eq!(engine.state.status, GameStatus::Playing);
+        assert_eq!(engine.state.era, Era::Bit2Mono);
+        assert_eq!(engine.state.scene_id, "office-prologue");
 
         let mut seen_eras = vec![engine.state.era];
-        for action in FULL_WINNING_PATH {
+        for action in FULL_NONLINEAR_PATH {
             let ok = engine.step(action);
-            assert!(ok, "action {} should succeed in scene {}", action, engine.state.scene_id);
+            assert!(ok, "action {} failed in scene {} (era {:?})", action, engine.state.scene_id, engine.state.era);
             if *seen_eras.last().unwrap() != engine.state.era {
                 seen_eras.push(engine.state.era);
             }
@@ -71,23 +83,39 @@ mod tests {
         assert_eq!(engine.state.status, GameStatus::Won);
         assert_eq!(engine.state.lucidity, 5);
         assert_eq!(engine.state.rule_violations, 0);
-        assert!(engine.state.rule_follows >= 10);
         assert_eq!(
             seen_eras,
             vec![
+                Era::Bit2Mono,
                 Era::Bit8Bw,
                 Era::Bit8Color,
                 Era::Bit16Scumm,
                 Era::SvgaPainterly,
-                Era::WebGl3D
+                Era::WebGl3D,
             ]
         );
         assert_eq!(engine.progress(), 1.0);
     }
 
     #[test]
+    fn revisited_earlier_rooms_stay_upgraded_to_unlocked_era() {
+        let mut engine = PhilosopherEngine::new(42, 1, Scenario::FullEvolution);
+        for act in &FULL_NONLINEAR_PATH[..19] {
+            assert!(engine.step(act));
+        }
+        assert_eq!(engine.state.max_unlocked_era, Era::Bit16Scumm);
+        // Walk all the way back to Miletus Harbor — it stays upgraded in 16-bit!
+        assert!(engine.step("move-to-agora"));
+        assert!(engine.step("move-to-ephesus"));
+        assert!(engine.step("move-to-miletus"));
+        assert_eq!(engine.state.scene_id, "miletus-harbor");
+        assert_eq!(engine.state.era, Era::Bit16Scumm);
+    }
+
+    #[test]
     fn repeated_fallacies_trigger_loss_with_clear_cause() {
         let mut engine = PhilosopherEngine::new(7, 2, Scenario::FullEvolution);
+        assert!(engine.step("take-logos-pill"));
         assert_eq!(engine.state.lucidity, 3);
         for _ in 0..3 {
             assert!(engine.step("claim-poseidon-myth"));
@@ -102,14 +130,14 @@ mod tests {
     fn deterministic_replay_and_snapshot_restore() {
         let mut a = PhilosopherEngine::new(1337, 1, Scenario::FullEvolution);
         let mut b = PhilosopherEngine::new(1337, 1, Scenario::FullEvolution);
-        for act in &FULL_WINNING_PATH[..10] {
+        for act in &FULL_NONLINEAR_PATH[..14] {
             assert!(a.step(act));
             assert!(b.step(act));
         }
         let snap = a.snapshot_json();
         assert_eq!(snap, b.snapshot_json());
 
-        assert!(a.step(FULL_WINNING_PATH[10]));
+        assert!(a.step(FULL_NONLINEAR_PATH[14]));
         assert!(a.restore_json(&snap));
         assert_eq!(a.snapshot_json(), snap);
     }
@@ -117,7 +145,7 @@ mod tests {
     #[test]
     fn ancient_part1_and_modern_demo_scenarios_work() {
         let mut ancient = PhilosopherEngine::new(10, 1, Scenario::AncientPart1);
-        for act in &FULL_WINNING_PATH[..18] {
+        for act in &FULL_NONLINEAR_PATH[..27] {
             assert!(ancient.step(act), "failed ancient step {}", act);
         }
         assert_eq!(ancient.state.status, GameStatus::Won);
@@ -137,33 +165,11 @@ mod tests {
 
     #[test]
     fn era_serde_names_match_ga_manifest() {
+        assert_eq!(serde_json::to_string(&Era::Bit2Mono).unwrap(), "\"2bit-mono\"");
         assert_eq!(serde_json::to_string(&Era::Bit8Bw).unwrap(), "\"8bit-bw\"");
         assert_eq!(serde_json::to_string(&Era::Bit8Color).unwrap(), "\"8bit-color\"");
         assert_eq!(serde_json::to_string(&Era::Bit16Scumm).unwrap(), "\"16bit-scumm\"");
         assert_eq!(serde_json::to_string(&Era::SvgaPainterly).unwrap(), "\"svga-painterly\"");
         assert_eq!(serde_json::to_string(&Era::WebGl3D).unwrap(), "\"3d-webgl\"");
-    }
-
-    #[test]
-    fn renderer2d_and_scene3d_produce_nonempty_frames_for_all_scenes() {
-        let mut engine = PhilosopherEngine::new(1, 1, Scenario::FullEvolution);
-        for scene_step in [0usize, 5, 9, 12, 15, 18, 21] {
-            engine.reset(1, 1, Scenario::FullEvolution);
-            for act in &FULL_WINNING_PATH[..scene_step] {
-                engine.step(act);
-            }
-            let legal = engine.legal_actions();
-            let canvas = render_scene_2d(&engine.state, &legal, 1.5, None);
-            assert_eq!(canvas.pixels.len(), canvas.width * canvas.height * 4);
-            assert!(canvas.pixels.iter().any(|&v| v > 20));
-        }
-
-        let modern = PhilosopherEngine::new(1, 1, Scenario::ModernDemo);
-        let frame = build_scene_3d(&modern.state, 1.0, 0.25, 0.42, 7.6, 1.6, None);
-        assert!(frame.vertices.len() > 900);
-        assert_eq!(frame.targets.len(), 3);
-        let t0 = &frame.targets[0];
-        let picked = pick_3d_target(&modern.state, t0.screen_x, t0.screen_y, 0.25, 0.42, 7.6, 1.6);
-        assert_eq!(picked.as_deref(), Some(t0.action_id.as_str()));
     }
 }

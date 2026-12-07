@@ -150,6 +150,7 @@ fn bayer2(x: i32, y: i32) -> f32 {
 
 pub fn dimensions_for_era(era: Era) -> (usize, usize) {
     match era {
+        Era::Bit2Mono => (320, 200),
         Era::Bit8Bw => (160, 100),
         Era::Bit8Color => (240, 150),
         Era::Bit16Scumm => (320, 200),
@@ -169,12 +170,12 @@ pub fn render_scene_2d(
     let mut c = Canvas2D::new(w, h);
 
     match state.scene_idx {
-        0 => draw_scene0_miletus_bw(&mut c, state, time_sec),
-        1 => draw_scene1_ephesus_elea_color(&mut c, state, time_sec),
-        2 => draw_scene2_athens_agora_16bit(&mut c, state, time_sec),
-        3 => draw_scene3_plato_cave_16bit(&mut c, state, time_sec),
-        4 => draw_scene4_aristotle_lyceum_16bit(&mut c, state, time_sec),
-        5 => draw_scene5_ockham_descartes_svga(&mut c, state, time_sec),
+        0 | 1 => draw_scene0_miletus_bw(&mut c, state, time_sec),
+        2 => draw_scene1_ephesus_elea_color(&mut c, state, time_sec),
+        3 => draw_scene2_athens_agora_16bit(&mut c, state, time_sec),
+        4 => draw_scene3_plato_cave_16bit(&mut c, state, time_sec),
+        5 => draw_scene4_aristotle_lyceum_16bit(&mut c, state, time_sec),
+        6 => draw_scene5_ockham_descartes_svga(&mut c, state, time_sec),
         _ => draw_scene6_kant_clocktower_svga(&mut c, state, time_sec),
     }
 
@@ -687,6 +688,7 @@ fn draw_detective_duo(c: &mut Canvas2D, state: &GameState, t: f32) {
     let w = c.width as f32;
     let h = c.height as f32;
     let scale = match state.era {
+        Era::Bit2Mono => 2,
         Era::Bit8Bw => 1,
         Era::Bit8Color => 1,
         Era::Bit16Scumm => 2,
@@ -773,6 +775,7 @@ fn draw_pixel_philosopher(
 
 fn draw_evolution_chest(c: &mut Canvas2D, cx: i32, cy: i32, era: Era, t: f32) {
     let s = match era {
+        Era::Bit2Mono => 2,
         Era::Bit8Bw => 1,
         Era::Bit8Color => 1,
         Era::Bit16Scumm => 2,

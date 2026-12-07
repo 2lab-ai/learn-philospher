@@ -18,6 +18,128 @@ struct SceneInfoDto {
     goal_en: String,
     philosopher_ko: String,
     philosopher_en: String,
+    philosopher_id: String,
+    bg_image: String,
+}
+
+/// 4x4 Bayer ordered dithering matrix normalized to [-0.5, 0.5]
+const BAYER_4X4: [f32; 16] = [
+    -0.46875, 0.03125, -0.34375, 0.15625,
+    0.28125, -0.21875, 0.40625, -0.09375,
+    -0.28125, 0.21875, -0.40625, 0.09375,
+    0.46875, -0.03125, 0.34375, -0.15625,
+];
+
+/// Crisp 2-bit pure monochrome 4-tone palette (Ultima/Macintosh noir aesthetic)
+const PAL_2BIT: [[u8; 3]; 4] = [
+    [9, 11, 13],
+    [66, 72, 78],
+    [154, 162, 170],
+    [238, 243, 247],
+];
+
+/// Classic 4-tone Game Boy olive-green monochrome palette (Miletus Harbor start!)
+const PAL_DMG: [[u8; 3]; 4] = [
+    [16, 28, 22],
+    [58, 86, 68],
+    [138, 172, 134],
+    [214, 232, 198],
+];
+
+/// Warm handcrafted 16-color NES/EGA adventure palette (8-bit Color era)
+const PAL_8BIT_COLOR: [[u8; 3]; 16] = [
+    [16, 18, 28],
+    [42, 46, 66],
+    [98, 92, 86],
+    [186, 178, 162],
+    [244, 240, 226],
+    [28, 72, 136],
+    [76, 146, 208],
+    [146, 212, 236],
+    [42, 92, 54],
+    [94, 146, 76],
+    [118, 66, 38],
+    [184, 118, 64],
+    [224, 174, 86],
+    [172, 44, 38],
+    [232, 108, 48],
+    [248, 222, 112],
+];
+
+#[wasm_bindgen]
+pub fn apply_era_filter(rgba: &mut [u8], width: usize, height: usize, era_id: &str) {
+    if rgba.len() < width * height * 4 {
+        return;
+    }
+    match era_id {
+        "2bit-mono" | "8bit-bw" => {
+            let is_2bit = era_id == "2bit-mono";
+            let pal = if is_2bit { &PAL_2BIT } else { &PAL_DMG };
+            let dither_amp = if is_2bit { 0.22 } else { 0.10 };
+            let contrast = if is_2bit { 1.10 } else { 1.38 };
+            for y in 0..height {
+                let by = (y & 3) * 4;
+                for x in 0..width {
+                    let idx = (y * width + x) * 4;
+                    let r = rgba[idx] as f32;
+                    let g = rgba[idx + 1] as f32;
+                    let b = rgba[idx + 2] as f32;
+                    let raw_lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+                    let lum = ((raw_lum - 0.5) * contrast + 0.5).clamp(0.0, 1.0);
+                    let dither = BAYER_4X4[by + (x & 3)] * dither_amp;
+                    let v = ((lum + dither) * 3.0).round().clamp(0.0, 3.0) as usize;
+                    let c = pal[v];
+                    rgba[idx] = c[0];
+                    rgba[idx + 1] = c[1];
+                    rgba[idx + 2] = c[2];
+                }
+            }
+        }
+        "8bit-color" => {
+            for y in 0..height {
+                let by = (y & 3) * 4;
+                for x in 0..width {
+                    let idx = (y * width + x) * 4;
+                    let d = BAYER_4X4[by + (x & 3)] * 26.0;
+                    let r = (rgba[idx] as f32 + d).clamp(0.0, 255.0);
+                    let g = (rgba[idx + 1] as f32 + d).clamp(0.0, 255.0);
+                    let b = (rgba[idx + 2] as f32 + d).clamp(0.0, 255.0);
+                    let mut best = 0usize;
+                    let mut best_d = f32::MAX;
+                    for (pi, c) in PAL_8BIT_COLOR.iter().enumerate() {
+                        let dr = r - c[0] as f32;
+                        let dg = g - c[1] as f32;
+                        let db = b - c[2] as f32;
+                        let dist = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+                        if dist < best_d {
+                            best_d = dist;
+                            best = pi;
+                        }
+                    }
+                    let c = PAL_8BIT_COLOR[best];
+                    rgba[idx] = c[0];
+                    rgba[idx + 1] = c[1];
+                    rgba[idx + 2] = c[2];
+                }
+            }
+        }
+        "16bit-scumm" => {
+            // Classic LucasArts 256-color VGA ordered Bayer quantization (6x6x6 warm cube)
+            for y in 0..height {
+                let by = (y & 3) * 4;
+                for x in 0..width {
+                    let idx = (y * width + x) * 4;
+                    let d = BAYER_4X4[by + (x & 3)] * 16.0;
+                    for ch in 0..3 {
+                        let v = (rgba[idx + ch] as f32 + d).clamp(0.0, 255.0);
+                        let q = ((v / 32.0).round() * 32.0).min(255.0) as u8;
+                        rgba[idx + ch] = q;
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 #[wasm_bindgen]
@@ -52,9 +174,13 @@ impl WasmGame {
         self.engine.step(action_id)
     }
 
+    pub fn walk_to(&mut self, nx: f32, ny: f32) {
+        self.engine.walk_to(nx, ny);
+    }
+
     pub fn cycle_verb(&mut self) -> String {
         let v = self.engine.cycle_verb();
-        serde_json::to_string(&v).unwrap_or_else(|_| "\"look\"".to_string())
+        serde_json::to_string(&v).unwrap_or_else(|_| "\"walk\"".to_string())
     }
 
     pub fn set_verb(&mut self, verb: &str) {
@@ -63,7 +189,7 @@ impl WasmGame {
             "look" => Verb::Look,
             "talk" => Verb::Talk,
             "apply" => Verb::Apply,
-            _ => Verb::Look,
+            _ => Verb::Walk,
         };
         self.engine.set_verb(v);
     }
@@ -80,8 +206,16 @@ impl WasmGame {
         self.engine.dismiss_ceremony();
     }
 
+    pub fn dismiss_dialogue(&mut self) {
+        self.engine.dismiss_dialogue();
+    }
+
     pub fn jump_to_scene(&mut self, scene_idx: usize) -> bool {
         self.engine.jump_to_scene(scene_idx)
+    }
+
+    pub fn room_exits_json(&self) -> String {
+        serde_json::to_string(&self.engine.room_exits()).unwrap_or_else(|_| "[]".to_string())
     }
 
     pub fn state_json(&self) -> String {
@@ -111,7 +245,7 @@ impl WasmGame {
             .map(|s| SceneInfoDto {
                 index: s.index,
                 id: s.id.to_string(),
-                era: s.era.id_str().to_string(),
+                era: s.base_era.id_str().to_string(),
                 title_ko: s.title_ko.to_string(),
                 title_en: s.title_en.to_string(),
                 subtitle_ko: s.subtitle_ko.to_string(),
@@ -120,6 +254,8 @@ impl WasmGame {
                 goal_en: s.goal_en.to_string(),
                 philosopher_ko: s.philosopher_ko.to_string(),
                 philosopher_en: s.philosopher_en.to_string(),
+                philosopher_id: s.philosopher_id.to_string(),
+                bg_image: s.bg_image.to_string(),
             })
             .collect();
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -157,14 +293,9 @@ impl WasmGame {
         self.engine.hit_test_2d(nx, ny).unwrap_or_default()
     }
 
-    /// Render the current 2D era frame inside Rust WASM and return RGBA pixels.
-    pub fn render_2d(&mut self, time_sec: f32, hovered_action: &str) -> Vec<u8> {
+    pub fn render_2d_frame(&mut self, time_sec: f32, hovered_action: &str) -> Vec<u8> {
         let legal = self.engine.legal_actions();
-        let hov = if hovered_action.is_empty() {
-            None
-        } else {
-            Some(hovered_action)
-        };
+        let hov = if hovered_action.is_empty() { None } else { Some(hovered_action) };
         let canvas = render_scene_2d(&self.engine.state, &legal, time_sec, hov);
         self.frame_w = canvas.width;
         self.frame_h = canvas.height;
@@ -180,21 +311,8 @@ impl WasmGame {
         self.frame_h
     }
 
-    /// Render Era 4 (Real-time 3D WebGL2) geometry, MVP matrix, and projected 3D hotspots from Rust WASM!
-    pub fn render_3d_json(
-        &self,
-        time_sec: f32,
-        yaw: f32,
-        pitch: f32,
-        dist: f32,
-        aspect: f32,
-        hovered_action: &str,
-    ) -> String {
-        let hov = if hovered_action.is_empty() {
-            None
-        } else {
-            Some(hovered_action)
-        };
+    pub fn render_3d_frame_json(&self, time_sec: f32, yaw: f32, pitch: f32, dist: f32, aspect: f32, hovered: &str) -> String {
+        let hov = if hovered.is_empty() { None } else { Some(hovered) };
         let frame = build_scene_3d(&self.engine.state, time_sec, yaw, pitch, dist, aspect, hov);
         serde_json::to_string(&frame).unwrap_or_else(|_| "{}".to_string())
     }

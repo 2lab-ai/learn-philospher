@@ -75,6 +75,9 @@ export class WasmGame {
     dismiss_ceremony() {
         wasm.wasmgame_dismiss_ceremony(this.__wbg_ptr);
     }
+    dismiss_dialogue() {
+        wasm.wasmgame_dismiss_dialogue(this.__wbg_ptr);
+    }
     /**
      * @returns {number}
      */
@@ -201,36 +204,34 @@ export class WasmGame {
         return ret;
     }
     /**
-     * Render the current 2D era frame inside Rust WASM and return RGBA pixels.
      * @param {number} time_sec
      * @param {string} hovered_action
      * @returns {Uint8Array}
      */
-    render_2d(time_sec, hovered_action) {
+    render_2d_frame(time_sec, hovered_action) {
         const ptr0 = passStringToWasm0(hovered_action, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.wasmgame_render_2d(this.__wbg_ptr, time_sec, ptr0, len0);
+        const ret = wasm.wasmgame_render_2d_frame(this.__wbg_ptr, time_sec, ptr0, len0);
         var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v2;
     }
     /**
-     * Render Era 4 (Real-time 3D WebGL2) geometry, MVP matrix, and projected 3D hotspots from Rust WASM!
      * @param {number} time_sec
      * @param {number} yaw
      * @param {number} pitch
      * @param {number} dist
      * @param {number} aspect
-     * @param {string} hovered_action
+     * @param {string} hovered
      * @returns {string}
      */
-    render_3d_json(time_sec, yaw, pitch, dist, aspect, hovered_action) {
+    render_3d_frame_json(time_sec, yaw, pitch, dist, aspect, hovered) {
         let deferred2_0;
         let deferred2_1;
         try {
-            const ptr0 = passStringToWasm0(hovered_action, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const ptr0 = passStringToWasm0(hovered, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.wasmgame_render_3d_json(this.__wbg_ptr, time_sec, yaw, pitch, dist, aspect, ptr0, len0);
+            const ret = wasm.wasmgame_render_3d_frame_json(this.__wbg_ptr, time_sec, yaw, pitch, dist, aspect, ptr0, len0);
             deferred2_0 = ret[0];
             deferred2_1 = ret[1];
             return getStringFromWasm0(ret[0], ret[1]);
@@ -257,6 +258,21 @@ export class WasmGame {
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.wasmgame_restore_json(this.__wbg_ptr, ptr0, len0);
         return ret !== 0;
+    }
+    /**
+     * @returns {string}
+     */
+    room_exits_json() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.wasmgame_room_exits_json(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
     }
     /**
      * @returns {string}
@@ -344,11 +360,35 @@ export class WasmGame {
         const ret = wasm.wasmgame_step(this.__wbg_ptr, ptr0, len0);
         return ret !== 0;
     }
+    /**
+     * @param {number} nx
+     * @param {number} ny
+     */
+    walk_to(nx, ny) {
+        wasm.wasmgame_walk_to(this.__wbg_ptr, nx, ny);
+    }
 }
 if (Symbol.dispose) WasmGame.prototype[Symbol.dispose] = WasmGame.prototype.free;
+
+/**
+ * @param {Uint8Array} rgba
+ * @param {number} width
+ * @param {number} height
+ * @param {string} era_id
+ */
+export function apply_era_filter(rgba, width, height, era_id) {
+    var ptr0 = passArray8ToWasm0(rgba, wasm.__wbindgen_malloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(era_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    wasm.apply_era_filter(ptr0, len0, rgba, width, height, ptr1, len1);
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg___wbindgen_copy_to_typed_array_88899a52af046901: function(arg0, arg1, arg2) {
+            new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
+        },
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
@@ -387,6 +427,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Composes a crisp 1920x1080 16:9 gallery poster.jpg from real captured era screenshots
-// showing the Evoland progression: 8-bit B&W → 16-bit Cave → Real-Time 3D Modern Demo!
+// Composes a crisp 1920x1080 16:9 gallery poster.jpg from real captured v2.0 screenshots:
+// 2-bit 320x200 Prologue → Blender 3D Portrait + Korean Voice Karaoke → Walkable Real-Time 3D Café.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -17,9 +17,9 @@ const home = process.env.HOME || '';
 const playwright = require(process.env.PLAYWRIGHT_PATH || path.join(home, '2lab.ai/_ref/Game-Anything/node_modules/playwright'));
 
 const toDataUri = (file) => `data:image/png;base64,${readFileSync(path.join(shotsDir, file)).toString('base64')}`;
-const img8bw = toDataUri('01-era0-8bit-bw.png');
-const img16 = toDataUri('05-era2-16bit-plato-cave.png');
-const img3d = toDataUri('08-era4-3d-modern-demo.png');
+const imgPrologue = toDataUri('03-office-2bit-walk.png');
+const imgPortrait = toDataUri('06-thales-70pct-3d.png');
+const img3d = toDataUri('09-modern-cafe-3d.png');
 
 mkdirSync(path.dirname(outFile), { recursive: true });
 
@@ -38,43 +38,51 @@ const html = `<!doctype html>
     overflow: hidden;
     display: grid;
     grid-template-rows: 1fr auto;
-    padding: 56px 64px 48px;
-    gap: 32px;
+    padding: 44px 56px 38px;
+    gap: 26px;
   }
-  .triptych {
+  .collage {
     display: grid;
-    grid-template-columns: 1fr 1fr 1.15fr;
-    gap: 24px;
-    align-items: stretch;
+    grid-template-columns: 1.84fr 1fr;
+    gap: 22px;
+    min-height: 0;
+  }
+  .right-stack {
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    gap: 22px;
+    min-height: 0;
   }
   .panel {
     position: relative;
     border-radius: 12px;
     overflow: hidden;
-    border: 2px solid rgba(255,255,255,0.14);
-    background: #0d111a;
-    display: flex;
-    flex-direction: column;
+    border: 2px solid rgba(255,255,255,0.16);
+    background: #0a0f19;
+    min-height: 0;
   }
-  .panel.era0 { border-color: #8ea894; }
-  .panel.era2 { border-color: #f3c14b; }
-  .panel.era4 { border-color: #5cd8ff; box-shadow: 0 0 48px rgba(92,216,255,0.22); }
+  .panel.era0 { border-color: #9cb5a0; }
+  .panel.era2 { border-color: #f3c14b; box-shadow: 0 0 42px rgba(243,193,75,0.16); background: #0a0f19; }
+  .panel.era4 { border-color: #5cd8ff; box-shadow: 0 0 36px rgba(92,216,255,0.20); }
   .panel img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center top;
-    flex: 1;
+    object-position: center center;
+    display: block;
+  }
+  .panel.era2 img {
+    object-fit: contain;
   }
   .tag {
     position: absolute;
-    left: 18px;
-    bottom: 18px;
-    padding: 8px 16px;
+    left: 16px;
+    top: 16px;
+    padding: 7px 14px;
     border-radius: 6px;
-    font-size: 22px;
+    font-size: 19px;
     font-weight: 800;
-    background: rgba(8, 12, 20, 0.88);
+    background: rgba(8, 12, 20, 0.86);
     border: 1.5px solid currentColor;
   }
   .era0 .tag { color: #d8e8d4; }
@@ -120,30 +128,32 @@ const html = `<!doctype html>
 </style>
 </head>
 <body>
-  <div class="triptych">
-    <div class="panel era0">
-      <img src="${img8bw}" />
-      <div class="tag">ERA 0 · 8비트 흑백 (탈레스)</div>
-    </div>
+  <div class="collage">
     <div class="panel era2">
-      <img src="${img16}" />
-      <div class="tag">ERA 2 · 16비트 포인트앤클릭 (플라톤)</div>
+      <img src="${imgPortrait}" />
+      <div class="tag">BLENDER 3D 초상화 · 한국어 풀보이스 노래방 자막</div>
     </div>
-    <div class="panel era4">
-      <img src="${img3d}" />
-      <div class="tag">ERA 4 · 실시간 3D WebGL2 (모던 데모)</div>
+    <div class="right-stack">
+      <div class="panel era0">
+        <img src="${imgPrologue}" style="image-rendering: pixelated;" />
+        <div class="tag">2-BIT 320×200 · 탐정 사무소 프롤로그</div>
+      </div>
+      <div class="panel era4">
+        <img src="${img3d}" />
+        <div class="tag">REAL-TIME 3D · 비선형 철학 탐험</div>
+      </div>
     </div>
   </div>
   <div class="footer">
     <div>
       <div class="kicker">2LAB.AI / LEARN · 01 · PHILOSOPHY ADVENTURE</div>
       <h1>아포리아 탐정단: 철학의 진화</h1>
-      <div class="sub">8비트 흑백 고대 철학에서 실시간 3D 모던 철학까지 — 포인트 앤 클릭 어드벤처</div>
+      <div class="sub">2비트 320×200 흑백 프롤로그에서 블렌더 3D·한국어 음성 동기화까지 — 샘 &amp; 맥스 스타일 포인트 앤 클릭</div>
     </div>
     <div class="badges">
       <div class="badge">Rust → WASM</div>
-      <div class="badge">WebGL2 3D</div>
-      <div class="badge">Game-Anything</div>
+      <div class="badge">Blender 3D</div>
+      <div class="badge">Korean Voice Sync</div>
     </div>
   </div>
 </body>
